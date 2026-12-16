@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12141a">
+<meta name="description" content="사진을 일괄 보정하고 A4 PDF로 내보내는 오프라인 편집기">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
 <title>사진 일괄 변형 · A4 연결 편집기</title>
 <style>
 :root{color-scheme:dark;--bg:#12141a;--panel:#1b1f27;--inset:#0e1117;--line:#2a303b;--text:#e6e9ef;--mute:#8a93a3;--blue:#00a8ff;--cyan:#19e0ff;--orange:#ffa31a;font-family:Pretendard,"Segoe UI","Malgun Gothic",sans-serif;color:var(--text);background:var(--bg)}
@@ -347,7 +352,17 @@ $('makePdf').onclick=async()=>{try{
  $('printFrame')?.remove();
  const f=document.createElement('iframe');f.id='printFrame';f.style.cssText='position:fixed;width:0;height:0;border:0';
  f.onload=()=>setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print()},300);
- f.srcdoc='<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}body{margin:0}.p{width:'+mmW+'mm;height:'+(mmH-.3)+'mm;break-after:page;overflow:hidden}.p:last-child{break-after:auto}img{display:block;width:'+mmW+'mm;height:'+(mmH-.3)+'mm;object-fit:contain}</style></head><body>'+pages.map(p=>'<div class="p"><img src="'+p.toDataURL('image/jpeg',.94)+'"></div>').join('')+'</body></html>';
+ f.srcdoc='<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}body{margin:0}.p{width:'+mmW+'mm;height:'+(mmH-.3)+'mm;break-after:page;overflow:hidden}.p:last-child{break-after:auto}img{display:block;width:'+mmW+'mm;height:'+(mmH-.3)+'mm;object-fit:contain}</style></head><body>'+pages.map(p=>'<div class="p"><img src="'+p.toDataURL('image/jpeg',.94)+'"></div>').join('')+'
+<script>
+  // PWA 오프라인 캐시 등록. file://로 직접 연 경우에는 서비스 워커가 동작하지 않습니다.
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(err => console.warn("서비스 워커 등록 실패:", err));
+    });
+  }
+</script>
+
+</body></html>';
  document.body.append(f);
  say(`${pages.length}페이지 구성 완료. 인쇄 창에서 PDF로 저장을 선택하세요.`);
 }catch(e){say(e.message)}};
