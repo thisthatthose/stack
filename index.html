@@ -57,7 +57,7 @@ label{display:block;color:var(--mute);margin:10px 0 4px}.row{display:flex;gap:8p
 <div class="col">
 <section class="panel"><h2>영역 지정</h2>
 <p class="help" id="modeHelp"></p>
-<div class="btns"><button id="resetCorners">영역 다시 그리기</button><button id="useGlobal">1번 영역으로 되돌리기</button><button class="wide" id="applyGlobal">개별 영역 모두 해제</button></div>
+<div class="btns"><button class="wide" id="pickPoints">점 4개 찍어 지정</button><button id="resetCorners">영역 다시 그리기</button><button id="useGlobal">1번 영역으로 되돌리기</button><button class="wide" id="applyGlobal">개별 영역 모두 해제</button></div>
 <label for="sizeMode">결과 크기</label><select id="sizeMode"><option value="auto">자동 (지정 영역 비율)</option><option value="a4p">A4 세로 비율</option><option value="a4l">A4 가로 비율</option><option value="custom">직접 입력</option></select>
 <div class="row" id="customSize" hidden><label>너비(px)<input id="outW" type="number" min="100" max="8000" value="1600"></label><label>높이(px)<input id="outH" type="number" min="100" max="8000" value="2200"></label></div>
 </section>
@@ -92,7 +92,27 @@ function persist(){
  try{localStorage.setItem(KEY,JSON.stringify(store))}catch{}
 }
 function valid(q){let sign=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(z)<1e-5)return false;if(sign&&Math.sign(z)!==sign)return false;sign=Math.sign(z)}return sign>0}
+// 점 찍기: 네 점을 순서 상관없이 받아 좌상→우상→우하→좌하로 정렬
+let picks=null,picksFor=null,hold=null,boxMoved=false;
+function startPicks(first){picks=first?[first]:[];picksFor=active();hold=null;say(`모서리를 클릭하세요 (${picks.length}/4) · Esc 취소`)}
+function stopPicks(){picks=null;hold=null}
+function order(pts){
+ const w=active().img.width,h=active().img.height,cx=pts.reduce((a,p)=>a+p[0],0)/4,cy=pts.reduce((a,p)=>a+p[1],0)/4;
+ const q=[...pts].sort((a,b)=>Math.atan2((a[1]-cy)*h,(a[0]-cx)*w)-Math.atan2((b[1]-cy)*h,(b[0]-cx)*w));
+ const sum=p=>p[0]*w+p[1]*h,first=q.reduce((m,p,i)=>sum(p)<sum(q[m])?i:m,0);
+ return [...q.slice(first),...q.slice(0,first)];
+}
+function commit(){if(mode==='all')items.forEach(x=>{if(!x.quad)x.saved=false});else active().saved=false;persist();refresh()}
+function addPick(n){
+ picks.push(n);
+ if(picks.length<4){draw();return say(`모서리를 클릭하세요 (${picks.length}/4) · Esc 취소`)}
+ const q=order(picks);stopPicks();
+ if(!valid(q)){refresh();return say('네 점이 사각형이 되지 않습니다. 다시 찍어주세요.')}
+ setQuad(q);commit();say('영역을 지정했습니다. 점을 끌어 미세 조정할 수 있습니다.');
+}
 function draw(){
+ if(picks&&picksFor!==active())stopPicks();
+ $('pickPoints').textContent=picks?'점 찍기 취소':'점 4개 찍어 지정';
  mode=selected===0?'all':'page';
  if(!active()){canvas.width=900;canvas.height=650;view=null;ctx.fillStyle='#8993a2';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('이미지를 불러오세요',450,325);$('counter').textContent='0 / 0';$('info').textContent='파일·ZIP 열기 또는 폴더 열기로 사진을 불러오세요.';return}
  const im=active().img,pad=24,scale=Math.min(1600/im.width,1000/im.height),w=Math.round(im.width*scale),h=Math.round(im.height*scale);
@@ -100,12 +120,17 @@ function draw(){
  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,pad,pad,w,h);
  const k=canvas.width/(canvas.getBoundingClientRect().width||canvas.width);
  const q=shown().map(p=>[pad+p[0]*w,pad+p[1]*h]),color=!valid(shown())?'#ff3b5c':mode==='all'?'#00a8ff':'#ffa31a';
+ if(!picks){
  ctx.beginPath();q.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
  ctx.fillStyle=color+'22';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2*k;ctx.stroke();
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`bold ${11*k}px sans-serif`;
  q.forEach((p,i)=>{ctx.beginPath();ctx.arc(p[0],p[1],9*k,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();ctx.fillStyle='#fff';ctx.fillText(i+1,p[0],p[1])});
- if(drag>=0){ // 확대경
-  const p=shown()[drag],R=80*k,Z=4,cx=p[0]<.5?canvas.width-R-8:R+8,cy=R+8,sx=p[0]*im.width,sy=p[1]*im.height,sr=R/(scale*Z);
+ }else{const pts=(hold?[...picks,hold]:picks).map(p=>[pad+p[0]*w,pad+p[1]*h]);
+  ctx.strokeStyle=color;ctx.lineWidth=2*k;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();
+  pts.forEach(p=>{ctx.beginPath();ctx.arc(p[0],p[1],6*k,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#fff';ctx.stroke()})}
+ const lens=drag>=0?shown()[drag]:hold;
+ if(lens){ // 확대경
+  const p=lens,R=80*k,Z=4,cx=p[0]<.5?canvas.width-R-8:R+8,cy=R+8,sx=p[0]*im.width,sy=p[1]*im.height,sr=R/(scale*Z);
   ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.clip();ctx.fillStyle='#333';ctx.fillRect(cx-R,cy-R,R*2,R*2);
   ctx.drawImage(im,sx-sr,sy-sr,sr*2,sr*2,cx-R,cy-R,R*2,R*2);
   ctx.strokeStyle='#ff2d55';ctx.lineWidth=k;ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();ctx.restore()}
@@ -192,7 +217,7 @@ async function load(e){
 }
 $('files').onchange=load;$('folder').onchange=load;
 $('resetAll').onclick=()=>{if(!confirm('모든 페이지의 영역을 지울까요?'))return;items.forEach(x=>{x.quad=null;x.saved=false});globalQuad=FULL();hasStandard=false;mode='all';store={common:null,pages:{}};persist();refresh();say('모든 영역을 초기화했습니다.')};
-$('resetCorners').onclick=()=>{if(!active())return;setQuad(FULL());if(mode==='all')hasStandard=false,store.common=null;persist();refresh();say('사진 위를 대각선으로 드래그해 영역을 그리세요.')};
+$('resetCorners').onclick=()=>{if(!active())return;stopPicks();setQuad(FULL());if(mode==='all')hasStandard=false,store.common=null;persist();refresh();say('사진 위를 드래그하거나 모서리 네 곳을 클릭하세요.')};
 $('useGlobal').onclick=()=>{if(active()){active().quad=null;persist();refresh();say('1번 영역으로 되돌렸습니다.')}};
 $('applyGlobal').onclick=()=>{const own=items.filter(x=>x.quad).length;if(!own||!confirm(`개별 지정한 ${own}장의 영역을 지우고 1번 영역을 적용할까요?`))return;
  items.forEach(x=>{x.quad=null;x.saved=false});persist();refresh();say('모든 사진에 1번 영역을 적용했습니다.')};
@@ -208,16 +233,25 @@ $('sizeMode').onchange=()=>{$('customSize').hidden=$('sizeMode').value!=='custom
 $('outW').oninput=$('outH').oninput=()=>{draw();preview()};
 window.addEventListener('resize',draw);
 function pos(e){const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;return {x,y,k:canvas.width/r.width,n:[clamp((x-view.x)/view.w,0,1),clamp((y-view.y)/view.h,0,1)]}}
-canvas.addEventListener('pointerdown',e=>{if(!view||!active())return;const m=pos(e);let best=24*m.k;drag=-1;box=null;
+canvas.addEventListener('pointerdown',e=>{if(!view||!active())return;const m=pos(e);
+ if(picks){hold=m.n;canvas.setPointerCapture(e.pointerId);draw();return}let best=24*m.k;drag=-1;box=null;
  shown().forEach((p,i)=>{const d=Math.hypot(view.x+p[0]*view.w-m.x,view.y+p[1]*view.h-m.y);if(d<best){best=d;drag=i}});
  // 영역이 아직 없으면(전체 선택 상태) 대각선 드래그로 새로 지정
- if(drag<0&&JSON.stringify(shown())===JSON.stringify(FULL()))box=m.n;
+ if(drag<0&&JSON.stringify(shown())===JSON.stringify(FULL()))box=m.n,boxMoved=false;
  if(drag>=0||box){canvas.setPointerCapture(e.pointerId);draw()}});
-canvas.addEventListener('pointermove',e=>{if(!active()||(drag<0&&!box))return;const n=pos(e).n;
- if(box){const x0=Math.min(box[0],n[0]),x1=Math.max(box[0],n[0]),y0=Math.min(box[1],n[1]),y1=Math.max(box[1],n[1]);if(x1-x0<.02||y1-y0<.02)return;setQuad([[x0,y0],[x1,y0],[x1,y1],[x0,y1]])}
+canvas.addEventListener('pointermove',e=>{if(picks&&hold){hold=pos(e).n;return draw()}
+ if(!active()||(drag<0&&!box))return;const n=pos(e).n;
+ if(box){const x0=Math.min(box[0],n[0]),x1=Math.max(box[0],n[0]),y0=Math.min(box[1],n[1]),y1=Math.max(box[1],n[1]);if(x1-x0<.02||y1-y0<.02)return;boxMoved=true;setQuad([[x0,y0],[x1,y0],[x1,y1],[x0,y1]])}
  else{const q=copy(shown());q[drag]=n;setQuad(q)}draw()});
-const end=()=>{if(drag<0&&!box)return;drag=-1;box=null;if(mode==='all')items.forEach(x=>{if(!x.quad)x.saved=false});else active().saved=false;persist();refresh()};
-canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
+const end=()=>{
+ if(picks){if(hold){const n=hold;hold=null;addPick(n)}return}
+ if(drag<0&&!box)return;const click=box&&!boxMoved?box:null;drag=-1;box=null;
+ if(click){startPicks(click);return draw()}
+ commit()};
+canvas.addEventListener('pointerup',end);
+canvas.addEventListener('pointercancel',()=>{if(picks){hold=null;draw()}else end()});
+$('pickPoints').onclick=()=>{if(!active())return say('먼저 사진을 불러오세요.');if(picks){stopPicks();say('점 찍기를 취소했습니다.')}else startPicks();draw()};
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&picks){stopPicks();draw();say('점 찍기를 취소했습니다.')}});
 function homography(src,dst){const A=[],B=[];for(let i=0;i<4;i++){const [x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);B.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);B.push(v)}const M=A.map((r,i)=>[...r,B[i]]);for(let i=0;i<8;i++){let m=i;for(let j=i+1;j<8;j++)if(Math.abs(M[j][i])>Math.abs(M[m][i]))m=j;[M[i],M[m]]=[M[m],M[i]];let d=M[i][i];if(Math.abs(d)<1e-12)throw Error('모서리 위치가 겹쳐 변형할 수 없습니다.');for(let k=i;k<9;k++)M[i][k]/=d;for(let j=0;j<8;j++)if(j!==i){d=M[j][i];for(let k=i;k<9;k++)M[j][k]-=d*M[i][k]}}return M.map(r=>r[8]).concat(1)}
 function projectPoint(H,x,y){const z=H[6]*x+H[7]*y+1;return [(H[0]*x+H[1]*y+H[2])/z,(H[3]*x+H[4]*y+H[5])/z]}
 function outSize(it,quad=quadOf(it)){
