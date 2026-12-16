@@ -108,6 +108,33 @@ main{display:flex;flex-direction:column;align-items:stretch}.col{display:content
 #editPanel{flex:3 1 0}#pvPanel{flex:2 1 0}
 }
 @media(min-width:700px) and (max-width:1100px) and (min-height:540px) and (orientation:landscape){.cells .sq b,.cells .kbx,.cells .kv{font-size:10px;letter-spacing:-.6px}}
+/* 세로 문서: 수정 화면과 미리보기를 좌우로 나란히 */
+@media(min-width:700px) and (min-height:540px) and (orientation:landscape){
+body.doc-p{--cell:clamp(54px,8vh,78px)}
+.doc-p main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) clamp(300px,29vw,480px);grid-template-rows:auto auto minmax(0,1fr)}
+.doc-p main>.col:first-child{grid-area:1/1/-1/2}.doc-p main>.col:last-child{display:contents}
+.doc-p #pvPanel{grid-area:1/2/-1/3}
+.doc-p #regionPanel,.doc-p #tonePanel,.doc-p #exportPanel{grid-column:3;align-self:start}
+.doc-p #regionPanel .cells,.doc-p #tonePanel .cells,.doc-p #exportPanel .cells{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(min-width:700px) and (min-height:540px) and (orientation:portrait){
+.doc-p main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto auto}
+.doc-p #editPanel{grid-area:1/1}.doc-p #pvPanel{grid-area:1/2}
+.doc-p #regionPanel,.doc-p #tonePanel,.doc-p #exportPanel{grid-column:1/-1}
+.doc-p .viewer{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.doc-p .list{flex-direction:row;height:86px}.doc-p .list>.kbx{width:70px}
+.doc-p #thumbs{flex-direction:row;overflow-x:auto;overflow-y:hidden;min-width:0;padding:0}
+.doc-p .item{flex:0 0 74px}.doc-p .thumb img{height:52px}
+}
+@media(min-width:700px) and (min-height:540px) and (max-height:640px) and (orientation:landscape){
+.doc-p #regionPanel .cells,.doc-p #tonePanel .cells,.doc-p #exportPanel .cells{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.doc-p .cells .sq b,.doc-p .cells .kbx,.doc-p .cells .kv{font-size:10px;letter-spacing:-.6px}
+}
+/* 나란히 배치에서 좁아지는 수정 화면의 하단 버튼 */
+@media(min-width:700px) and (min-height:540px){
+.doc-p .transport{flex-wrap:wrap;gap:5px}.doc-p #status{order:-1;flex:0 0 100%}
+.doc-p .transport button{flex:1 1 auto;padding:8px 4px;font-size:12px}
+}
 </style>
 </head>
 <body>
@@ -252,11 +279,19 @@ function addPick(n){
  if(picks.length<4){draw();return say(`모서리를 클릭하세요 (${picks.length}/4) · Esc 취소`)}
  const q=order(picks);stopPicks();
  if(!valid(q)){refresh();return say('네 점이 사각형이 되지 않습니다. 다시 찍어주세요.')}
- setQuad(q);commit();say('영역을 지정했습니다. 점을 끌어 미세 조정할 수 있습니다.');
+ setQuad(q);commit();say('영역을 지정했습니다. 점을 끌어 미세 조정하고, 안쪽을 끌어 통째로 옮길 수 있습니다.');
 }
 let lp=null,lpStart=null,clip=null;
 // 변 끌기: 0 윗변, 1 오른쪽, 2 아랫변, 3 왼쪽. 가로선은 상하, 세로선은 좌우로 움직입니다.
 let edge=null;
+// 영역 안쪽 끌기: 모양은 그대로 두고 통째로 이동
+let move=null;
+function inside(n){const q=shown();return q.every((a,i)=>{const b=q[(i+1)%4];return (b[0]-a[0])*(n[1]-a[1])-(b[1]-a[1])*(n[0]-a[0])>0})}
+function moveRegion(m){
+ if(!move.moved&&Math.hypot(m.x-move.x,m.y-move.y)<8*m.k)return;move.moved=true;
+ const d=[0,1].map(a=>{const v=move.q.map(p=>p[a]),raw=a?(m.y-move.y)/view.h:(m.x-move.x)/view.w;return clamp(raw,-Math.min(...v),1-Math.max(...v))});
+ setQuad(move.q.map(p=>[p[0]+d[0],p[1]+d[1]]));
+}
 function edgeAt(m){
  let best=14*m.k,hit=-1;const q=shown().map(p=>[view.x+p[0]*view.w,view.y+p[1]*view.h]);
  q.forEach((a,i)=>{const b=q[(i+1)%4],dx=b[0]-a[0],dy=b[1]-a[1],t=clamp(((m.x-a[0])*dx+(m.y-a[1])*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(m.x-a[0]-t*dx,m.y-a[1]-t*dy);if(d<best){best=d;hit=i}});
@@ -271,13 +306,13 @@ function moveEdge(n){
 function cursorAt(m){
  if(picks)return 'crosshair';
  if(shown().some(p=>Math.hypot(view.x+p[0]*view.w-m.x,view.y+p[1]*view.h-m.y)<24*m.k))return 'grab';
- const i=edgeAt(m);return i<0?'crosshair':i%2?'ew-resize':'ns-resize';
+ const i=edgeAt(m);return i<0?(inside(m.n)&&JSON.stringify(shown())!==JSON.stringify(FULL())?'move':'crosshair'):i%2?'ew-resize':'ns-resize';
 }
 function draw(){
  if(picks&&picksFor!==active())stopPicks();
  $('pickPoints').querySelector('b').textContent=picks?'지정 취소':'4점 지정';
  mode=selected===0?'all':'page';
- if(!active()){canvas.width=900;canvas.height=650;view=null;ctx.fillStyle='#8993a2';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('사진·ZIP·폴더를 끌어다 놓으세요',450,325);$('counter').textContent='0 / 0';$('info').textContent='사진·ZIP·폴더를 화면에 끌어다 놓거나 [파일 열기]를 누르세요.';return}
+ if(!active()){canvas.width=900;canvas.height=650;view=null;document.body.classList.remove('doc-p');ctx.fillStyle='#8993a2';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('사진·ZIP·폴더를 끌어다 놓으세요',450,325);$('counter').textContent='0 / 0';$('info').textContent='사진·ZIP·폴더를 화면에 끌어다 놓거나 [파일 열기]를 누르세요.';return}
  const im=active().img,pad=44,scale=Math.min(1600/im.width,1000/im.height),w=Math.round(im.width*scale),h=Math.round(im.height*scale);
  canvas.width=w+pad*2;canvas.height=h+pad*2;view={x:pad,y:pad,w,h};
  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,pad,pad,w,h);
@@ -300,9 +335,15 @@ function draw(){
   ctx.drawImage(im,sx-sr,sy-sr,sr*2,sr*2,cx-R,cy-R,R*2,R*2);
   ctx.strokeStyle='#ff2d55';ctx.lineWidth=k;ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();ctx.restore()}
  const [W,H]=outSize(active(),shown());
+ setLayout(W,H);
  $('counter').textContent=`${selected+1} / ${items.length}`;
  $('info').textContent=`${active().name}   원본 ${im.width}×${im.height} → 출력 ${W}×${H}`;
  syncMode();
+}
+// 문서가 세로면 나란히, 가로면 기본 배치. 정사각형에 가까우면 그대로 둡니다.
+function setLayout(W,H){
+ if(drag>=0||box||edge||move||picks||!valid(shown()))return;
+ if(H>W*1.05)document.body.classList.add('doc-p');else if(W>H*1.05)document.body.classList.remove('doc-p');
 }
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function syncMode(){
@@ -325,7 +366,7 @@ function renderThumbs(){
 function removeItem(i){
  const [gone]=items.splice(i,1);URL.revokeObjectURL(gone.url);
  if(i<selected||selected>=items.length)selected--;
- drag=-1;box=null;refresh();say(`${gone.name}을(를) 목록에서 삭제했습니다. 원본 파일은 그대로입니다.`);
+ drag=-1;box=null;move=null;refresh();say(`${gone.name}을(를) 목록에서 삭제했습니다. 원본 파일은 그대로입니다.`);
 }
 const byName=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true});
 function sortItems(){items.sort($('sortBy').value==='time'?(a,b)=>a.time-b.time||byName(a,b):byName)}
@@ -341,7 +382,7 @@ function preview(){
 }
 function refresh(){draw();renderThumbs();preview();syncMode()}
 function select(i){
- selected=i;drag=-1;box=null;edge=null;refresh()}
+ selected=i;drag=-1;box=null;edge=null;move=null;refresh()}
 const TYPES={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',bmp:'image/bmp'};
 // ZIP 안의 이미지만 꺼냅니다(저장·Deflate 방식). 파일은 컴퓨터 밖으로 전송되지 않습니다.
 async function unzip(file){
@@ -405,22 +446,25 @@ $('outW').oninput=$('outH').oninput=()=>{draw();preview()};
 let raf=0;new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(draw)}).observe(canvas.parentElement);
 function pos(e){const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;return {x,y,k:canvas.width/r.width,n:[clamp((x-view.x)/view.w,0,1),clamp((y-view.y)/view.h,0,1)]}}
 canvas.addEventListener('pointerdown',e=>{if(!view||!active())return;const m=pos(e);
- clearTimeout(lp);if(!picks){lpStart={x:e.clientX,y:e.clientY};lp=setTimeout(()=>{lp=null;drag=-1;box=null;edge=null;hold=null;draw();openMenu(lpStart.x,lpStart.y)},600)}
+ clearTimeout(lp);if(!picks){lpStart={x:e.clientX,y:e.clientY};lp=setTimeout(()=>{lp=null;drag=-1;box=null;edge=null;move=null;hold=null;draw();openMenu(lpStart.x,lpStart.y)},600)}
  if(picks){hold=m.n;canvas.setPointerCapture(e.pointerId);draw();return}let best=24*m.k;drag=-1;box=null;
  shown().forEach((p,i)=>{const d=Math.hypot(view.x+p[0]*view.w-m.x,view.y+p[1]*view.h-m.y);if(d<best){best=d;drag=i}});
  if(drag<0){const i=edgeAt(m);if(i>=0)edge={i,n:m.n,q:copy(shown()),moved:false}}
  // 영역이 아직 없으면(전체 선택 상태) 대각선 드래그로 새로 지정
  if(drag<0&&!edge&&JSON.stringify(shown())===JSON.stringify(FULL()))box=m.n,boxMoved=false;
- if(drag>=0||box||edge){canvas.setPointerCapture(e.pointerId);draw()}});
+ else if(drag<0&&!edge&&!box&&inside(m.n))move={x:m.x,y:m.y,q:copy(shown()),moved:false};
+ if(drag>=0||box||edge||move){canvas.setPointerCapture(e.pointerId);draw()}});
 canvas.addEventListener('pointermove',e=>{if(lp&&Math.hypot(e.clientX-lpStart.x,e.clientY-lpStart.y)>8){clearTimeout(lp);lp=null}
  if(picks&&hold){hold=pos(e).n;return draw()}
  if(!active())return;
- if(drag<0&&!box&&!edge){if(view)canvas.style.cursor=cursorAt(pos(e));return}
+ if(drag<0&&!box&&!edge&&!move){if(view)canvas.style.cursor=cursorAt(pos(e));return}
+ if(move){moveRegion(pos(e));return draw()}
  if(edge){moveEdge(pos(e).n);return draw()}const n=pos(e).n;
  if(box){const x0=Math.min(box[0],n[0]),x1=Math.max(box[0],n[0]),y0=Math.min(box[1],n[1]),y1=Math.max(box[1],n[1]);if(x1-x0<.02||y1-y0<.02)return;boxMoved=true;setQuad([[x0,y0],[x1,y0],[x1,y1],[x0,y1]])}
  else{const q=copy(shown());q[drag]=n;setQuad(q)}draw()});
 const end=()=>{
  if(picks){if(hold){const n=hold;hold=null;addPick(n)}return}
+ if(move){const g=move;move=null;return g.moved?commit():draw()}
  if(edge){const g=edge;edge=null;
   if(g.moved)return commit();
   if(JSON.stringify(g.q)===JSON.stringify(FULL())){startPicks(g.n)}return draw()}
