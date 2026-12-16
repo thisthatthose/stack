@@ -43,13 +43,13 @@ label{display:block;color:var(--mute);margin:10px 0 4px}.row{display:flex;gap:8p
 </head>
 <body>
 <header><h1>사진 일괄 변형 · A4 연결 편집기</h1>
-<label class="open primary" style="margin:0">파일 열기<input id="files" type="file" accept="image/*" multiple></label>
+<label class="open primary" style="margin:0">파일·ZIP 열기<input id="files" type="file" accept="image/*,.zip" multiple></label>
 <label class="open" style="margin:0">폴더 열기<input id="folder" type="file" webkitdirectory multiple></label>
 <button id="resetAll">전체 초기화</button></header>
 <main>
 <div class="col">
 <section class="panel">
-<div class="meta"><span class="badge" id="counter">0 / 0</span><span id="info">파일 열기 또는 폴더 열기로 사진을 불러오세요.</span></div>
+<div class="meta"><span class="badge" id="counter">0 / 0</span><span id="info">파일·ZIP 열기 또는 폴더 열기로 사진을 불러오세요.</span></div>
 <div class="viewer"><div class="stage"><canvas id="preview" width="900" height="560"></canvas></div><div class="list"><select id="sortBy" aria-label="사진 목록 정렬"><option value="name">이름순</option><option value="time">만든 순서</option></select><div id="thumbs" aria-label="사진 목록"></div></div></div>
 <div class="transport"><button id="prev">이전</button><button id="next">다음</button><span id="status" class="grow" role="status"></span><button id="saveOne">이 페이지 저장</button><button id="saveNext" class="primary">저장 후 다음</button></div>
 </section>
@@ -94,7 +94,7 @@ function persist(){
 function valid(q){let sign=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(z)<1e-5)return false;if(sign&&Math.sign(z)!==sign)return false;sign=Math.sign(z)}return sign>0}
 function draw(){
  mode=selected===0?'all':'page';
- if(!active()){canvas.width=900;canvas.height=650;view=null;ctx.fillStyle='#8993a2';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('이미지를 불러오세요',450,325);$('counter').textContent='0 / 0';$('info').textContent='파일 열기 또는 폴더 열기로 사진을 불러오세요.';return}
+ if(!active()){canvas.width=900;canvas.height=650;view=null;ctx.fillStyle='#8993a2';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('이미지를 불러오세요',450,325);$('counter').textContent='0 / 0';$('info').textContent='파일·ZIP 열기 또는 폴더 열기로 사진을 불러오세요.';return}
  const im=active().img,pad=24,scale=Math.min(1600/im.width,1000/im.height),w=Math.round(im.width*scale),h=Math.round(im.height*scale);
  canvas.width=w+pad*2;canvas.height=h+pad*2;view={x:pad,y:pad,w,h};
  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,pad,pad,w,h);
@@ -146,13 +146,49 @@ function preview(){
 function refresh(){draw();renderThumbs();preview();syncMode()}
 function select(i){
  selected=i;drag=-1;box=null;refresh()}
+const TYPES={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',bmp:'image/bmp'};
+// ZIP 안의 이미지만 꺼냅니다(저장·Deflate 방식). 파일은 컴퓨터 밖으로 전송되지 않습니다.
+async function unzip(file){
+ const view=async(a,b)=>new DataView(await file.slice(a,b).arrayBuffer());
+ const from=Math.max(0,file.size-65557),tail=await view(from,file.size);let e=tail.byteLength-22;
+ while(e>=0&&tail.getUint32(e,true)!==0x06054b50)e--;
+ if(e<0)throw Error('ZIP 파일이 아니거나 손상되었습니다');
+ const count=tail.getUint16(e+10,true),size=tail.getUint32(e+12,true),start=tail.getUint32(e+16,true);
+ if(count===0xffff||start===0xffffffff)throw Error('4GB가 넘는 ZIP64 형식은 지원하지 않습니다');
+ const dir=await view(start,start+size),out=[];let locked=0,bad=0;
+ for(let i=0,o=0;i<count;i++){
+  const flag=dir.getUint16(o+8,true),method=dir.getUint16(o+10,true),time=dir.getUint16(o+12,true),date=dir.getUint16(o+14,true),csize=dir.getUint32(o+20,true),nlen=dir.getUint16(o+28,true),xlen=dir.getUint16(o+30,true),clen=dir.getUint16(o+32,true),local=dir.getUint32(o+42,true);
+  const raw=new Uint8Array(dir.buffer,o+46,nlen);o+=46+nlen+xlen+clen;
+  let path;try{path=new TextDecoder('utf-8',{fatal:true}).decode(raw)}catch{path=new TextDecoder('euc-kr').decode(raw)}
+  const name=path.split('/').pop(),type=TYPES[name.split('.').pop().toLowerCase()];
+  if(!type||name.startsWith('._')||path.startsWith('__MACOSX/'))continue;
+  if(flag&1){locked++;continue}
+  try{const head=await view(local,local+30),at=local+30+head.getUint16(26,true)+head.getUint16(28,true);let blob=file.slice(at,at+csize);
+   if(method===8)blob=await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();else if(method!==0)throw Error('method');
+   const when=new Date(1980+(date>>9),((date>>5)&15)-1,date&31,time>>11,(time>>5)&63,(time&31)*2).getTime();
+   out.push(new File([blob],name,{type,lastModified:when}))}catch{bad++}
+ }
+ return {out,locked,bad};
+}
+async function expand(list){
+ const files=[],notes=[];
+ for(const f of list){
+  if(/\.zip$/i.test(f.name)){say(`${f.name} 여는 중…`);
+   try{const {out,locked,bad}=await unzip(f);for(const x of out)files.push(x);
+    if(locked)notes.push(`암호가 걸린 ${locked}개 제외(압축을 풀어서 넣어주세요)`);if(bad)notes.push(`풀 수 없는 ${bad}개 제외`);if(!out.length&&!locked&&!bad)notes.push(`${f.name}에 이미지가 없음`)}
+   catch(err){notes.push(`${f.name}: ${err.message}`)}}
+  else if(/^image\//.test(f.type))files.push(f);
+ }
+ return {files,note:notes.join(', ')};
+}
 async function load(e){
- const fs=[...e.target.files].filter(f=>/^image\//.test(f.type)).sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
- e.target.value='';if(!fs.length)return say('불러올 이미지가 없습니다.');
+ const picked=[...e.target.files];e.target.value='';
+ const {files,note}=await expand(picked),fs=files.sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
+ if(!fs.length)return say(note||'불러올 이미지가 없습니다.');
  items.forEach(x=>URL.revokeObjectURL(x.url));items=[];selected=-1;let failed=0;
  for(const f of fs){const url=URL.createObjectURL(f),img=new Image();img.src=url;try{await img.decode();const it={name:f.name,time:f.lastModified,url,img,quad:null,saved:false};it.quad=store.pages[pageKey(it)]||null;items.push(it)}catch{failed++;URL.revokeObjectURL(url)}say(`불러오는 중 ${items.length}/${fs.length}`)}
  if(store.common){globalQuad=copy(store.common);hasStandard=true}
- sortItems();selected=items.length?0:-1;refresh();say(`${items.length}개 이미지를 불러왔습니다.`+(failed?` (${failed}개는 열 수 없어 제외)`:''));
+ sortItems();selected=items.length?0:-1;refresh();say(`${items.length}개 이미지를 불러왔습니다.`+(failed?` (${failed}개는 열 수 없어 제외)`:'')+(note?` · ${note}`:''));
 }
 $('files').onchange=load;$('folder').onchange=load;
 $('resetAll').onclick=()=>{if(!confirm('모든 페이지의 영역을 지울까요?'))return;items.forEach(x=>{x.quad=null;x.saved=false});globalQuad=FULL();hasStandard=false;mode='all';store={common:null,pages:{}};persist();refresh();say('모든 영역을 초기화했습니다.')};
