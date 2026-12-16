@@ -1,5 +1,5 @@
 // 오프라인 지원 서비스 워커. 앱을 수정해 다시 올릴 때는 VERSION 숫자를 올려주세요.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'photo-a4-scanner-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
 
