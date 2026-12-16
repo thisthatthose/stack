@@ -1,38 +1,18 @@
 {
-  "id": "./",
-  "name": "사진 일괄 변형 · A4 연결 편집기",
-  "short_name": "사진 A4 편집기",
-  "description": "사진 영역 보정, 일괄 저장, A4 PDF 인쇄를 지원하는 오프라인 편집기",
-  "lang": "ko-KR",
-  "start_url": "./",
+  "name": "사진 A4 스캔 편집기",
+  "short_name": "스캔편집기",
+  "description": "사진을 스캔 문서처럼: 4점 영역 지정, 자동 수평, 흑백·밝기·대비 보정, A4 PDF·ZIP 저장",
+  "lang": "ko",
+  "start_url": "./index.html",
   "scope": "./",
+  "id": "./index.html",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#12141a",
   "theme_color": "#12141a",
-  "categories": [
-    "photo",
-    "utilities",
-    "productivity"
-  ],
   "icons": [
-    {
-      "src": "./icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "./icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "./icons/icon-512-maskable.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ]
 }

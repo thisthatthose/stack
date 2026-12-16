@@ -1,29 +1,45 @@
-# 사진 일괄 변형 · A4 연결 편집기 — PWA 배포
+# 사진 A4 스캔 편집기
 
-## 포함 파일
-- `index.html`: PWA 메타데이터와 서비스 워커 등록을 추가한 편집기
-- `manifest.webmanifest`: 앱 이름, 표시 방식, 아이콘 설정
-- `sw.js`: 앱 셸 캐시 및 오프라인 실행 지원
-- `icons/`: 192px, 512px, maskable 앱 아이콘
+사진을 스캔한 문서처럼 정리하는 웹앱입니다. 사진은 기기 밖으로 전송되지 않고 브라우저 안에서만 처리됩니다.
 
-## 실행 및 설치
-1. ZIP 압축을 풉니다.
-2. 폴더를 HTTPS를 지원하는 웹 호스팅에 업로드합니다. (예: GitHub Pages, Netlify, 사내 HTTPS 웹서버)
-3. 접속 주소를 Chrome 또는 Edge로 엽니다.
-4. 주소 표시줄의 설치 아이콘 또는 브라우저 메뉴의 **앱 설치**를 선택합니다.
+- 4점 영역 지정 + 원근 보정 → 자동 수평 맞춤
+- 흑백 · 순수 흑백 · 밝기 · 대비 · 배경 정리(그림자 제거) · 선명도
+- 전체 ZIP(JPG/PNG), A4 PDF 저장
+- 설치형(PWA): 홈 화면에 추가하면 오프라인에서도 실행
 
-## 로컬 테스트
-서비스 워커는 `file://` 주소에서 동작하지 않습니다. PC에서 테스트하려면 프로젝트 폴더에서 다음 명령을 실행한 뒤
-`http://localhost:8000`으로 접속하세요.
+## GitHub Pages로 올리기
+
+1. GitHub에서 새 저장소를 만든 뒤(예: `photo-a4-scanner`), 이 폴더의 **모든 파일**(`.nojekyll`, `icons/` 포함)을 저장소 맨 위에 업로드합니다.
+2. 저장소 **Settings → Pages → Build and deployment**에서 Source를 `Deploy from a branch`, Branch를 `main` / `/ (root)`로 지정하고 저장합니다.
+3. 1~2분 뒤 `https://<내계정>.github.io/<저장소이름>/` 주소로 접속됩니다.
+
+명령어로 올릴 경우:
 
 ```bash
-python -m http.server 8000
+git init && git add -A && git commit -m "init"
+git branch -M main
+git remote add origin https://github.com/<내계정>/<저장소이름>.git
+git push -u origin main
 ```
 
-## 오프라인 동작
-최초 접속 시 앱 화면과 아이콘이 캐시됩니다. 이후 같은 주소로 다시 열면 네트워크가 없어도 편집기를 실행할 수 있습니다.
-브라우저 캐시를 삭제하거나 사이트 데이터를 지우면 최초 온라인 접속이 다시 필요할 수 있습니다.
+## 설치
 
-## 데이터 안내
-기존 편집기 기능과 사진 처리 로직은 유지했습니다. 사진은 브라우저 안에서 처리되며 서버로 업로드되지 않습니다.
-영역 설정은 기존처럼 브라우저 `localStorage`에 저장됩니다. 브라우저 사이트 데이터를 지우면 설정도 사라질 수 있습니다.
+- **Android Chrome**: 주소 접속 → 상단 `앱 설치` 버튼 또는 메뉴(⋮) → 앱 설치
+- **iPhone/iPad Safari**: 주소 접속 → 공유 버튼 → 홈 화면에 추가
+- **PC Chrome/Edge**: 주소창 오른쪽 설치 아이콘
+
+## 수정 후 다시 올릴 때
+
+`sw.js` 맨 위의 `VERSION = 'v1'`을 `'v2'`로 올려서 올리세요. 그러면 설치된 앱도 새 버전으로 갱신됩니다.
+
+## 파일 구성
+
+| 파일 | 역할 |
+|---|---|
+| `index.html` | 앱 본체 (단일 파일) |
+| `manifest.webmanifest` | 설치 정보(이름·아이콘·색) |
+| `sw.js` | 오프라인 캐시 |
+| `icons/` | 앱 아이콘 (192, 512, maskable, apple-touch) |
+| `.nojekyll` | GitHub Pages 처리 방식 지정 |
+
+※ 서비스워커와 설치 기능은 `https://` 주소(GitHub Pages)나 `localhost`에서만 동작합니다. `index.html`을 파일로 직접 열면 앱 자체는 쓸 수 있지만 설치는 되지 않습니다.
