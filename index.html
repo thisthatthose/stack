@@ -334,24 +334,20 @@ $('makePdf').onclick=async()=>{try{
  const pxPerMm=8, pageW=Math.round(mmW*pxPerMm),pageH=Math.round(mmH*pxPerMm),usableW=Math.round((mmW-2*margin)*pxPerMm),usableH=Math.round((mmH-2*margin)*pxPerMm),g=Math.round(gap*pxPerMm);
  let pages=[],page=document.createElement('canvas'),pc;
  function newPage(){page=document.createElement('canvas');page.width=pageW;page.height=pageH;pc=page.getContext('2d');pc.fillStyle='#fff';pc.fillRect(0,0,pageW,pageH);pages.push(page);return margin*pxPerMm}
- let y=newPage();
+ let y=newPage(),used=false;
  for(let i=0;i<items.length;i++){
   say(`A4 페이지 구성 중 ${i+1}/${items.length}`);await new Promise(r=>setTimeout(r,20));
-  const src=outputCanvas(items[i]),dw=usableW,dh=Math.round(src.height*dw/src.width);
-  if(y>margin*pxPerMm)y+=g;
-  let sy=0;
-  while(sy<dh){
-   if(y>=pageH-margin*pxPerMm){y=newPage()}
-   const room=pageH-margin*pxPerMm-y,chunk=Math.min(room,dh-sy);
-   pc.drawImage(src,0,Math.round(sy*src.width/dw),src.width,Math.max(1,Math.round(chunk*src.width/dw)),Math.round(margin*pxPerMm),y,dw,chunk);
-   y+=chunk;sy+=chunk;
-   if(sy<dh)y=newPage();
-  }
+  // 사진은 자르지 않습니다. 남은 칸에 안 들어가면 다음 장, 한 장보다 길면 한 장에 맞게 축소합니다.
+  const src=outputCanvas(items[i]),scale=Math.min(usableW/src.width,usableH/src.height),dw=Math.round(src.width*scale),dh=Math.min(usableH,Math.round(src.height*scale)),top=Math.round(margin*pxPerMm);
+  let at=used?y+g:top;
+  if(used&&at+dh>top+usableH){newPage();at=top}
+  pc.drawImage(src,top+Math.round((usableW-dw)/2),at,dw,dh);
+  y=at+dh;used=true;
  }
  $('printFrame')?.remove();
  const f=document.createElement('iframe');f.id='printFrame';f.style.cssText='position:fixed;width:0;height:0;border:0';
  f.onload=()=>setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print()},300);
- f.srcdoc='<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}body{margin:0}.p{width:'+mmW+'mm;height:'+(mmH-.3)+'mm;break-after:page;overflow:hidden}.p:last-child{break-after:auto}img{display:block;width:'+mmW+'mm;height:'+mmH+'mm}</style></head><body>'+pages.map(p=>'<div class="p"><img src="'+p.toDataURL('image/jpeg',.94)+'"></div>').join('')+'</body></html>';
+ f.srcdoc='<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}body{margin:0}.p{width:'+mmW+'mm;height:'+(mmH-.3)+'mm;break-after:page;overflow:hidden}.p:last-child{break-after:auto}img{display:block;width:'+mmW+'mm;height:'+(mmH-.3)+'mm;object-fit:contain}</style></head><body>'+pages.map(p=>'<div class="p"><img src="'+p.toDataURL('image/jpeg',.94)+'"></div>').join('')+'</body></html>';
  document.body.append(f);
  say(`${pages.length}페이지 구성 완료. 인쇄 창에서 PDF로 저장을 선택하세요.`);
 }catch(e){say(e.message)}};
