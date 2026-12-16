@@ -56,7 +56,7 @@ label{display:block;color:var(--mute);margin:10px 0 4px}.row{display:flex;gap:8p
 .knob{--t:0;width:40px;height:40px;border-radius:50%;position:relative;cursor:ns-resize;touch-action:none;background:conic-gradient(from 225deg,var(--blue) calc(var(--t)*270deg),#333a46 0 270deg,transparent 0)}
 .knob::after{content:"";position:absolute;inset:4px;border-radius:50%;background:radial-gradient(#3a414e,#20252e)}
 .knob i{position:absolute;inset:0;z-index:1;transform:rotate(calc(var(--t)*270deg - 135deg))}.knob i::after{content:"";position:absolute;left:calc(50% - 1px);top:15%;width:2px;height:25%;background:var(--cyan)}
-.knob::before{content:"";position:absolute;inset:-9px;z-index:2;border-radius:50%}
+.knob::before{content:"";position:absolute;inset:-6px;z-index:2;border-radius:50%}
 /* 미리보기 */
 #pvPanel{padding:6px}.pv{position:relative;display:flex;justify-content:center;background:var(--inset);border-radius:5px;min-height:56px}
 .pv .mini{position:absolute;top:6px;right:6px;width:46px;gap:2px;font-size:10px;opacity:.92}.pv .mini b{font-size:10px}.pv .mini svg{width:18px;height:18px}
@@ -87,35 +87,37 @@ main{flex:1;min-height:0;gap:8px}.col{gap:8px;min-height:0}
 h2{margin-bottom:5px}
 .help{margin:0 0 5px;min-height:0;line-height:1.3;font-size:12px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub{display:none}
-.cells .sq,.cells .kbx{aspect-ratio:auto;height:var(--cell);margin:0;padding:3px 1px;gap:2px;overflow:hidden}
-.cells .sq svg{width:clamp(18px,calc(var(--cell) - 40px),26px);height:clamp(18px,calc(var(--cell) - 40px),26px)}
-.cells .sq b,.cells .kbx{font-size:11px;line-height:1.15;letter-spacing:-.3px}.cells .kv{font-size:11px;line-height:1.15}.cells .kl{line-height:1.15}
-.cells .knob{flex:none;width:clamp(16px,calc(var(--cell) - 42px),36px);height:clamp(16px,calc(var(--cell) - 42px),36px)}
+.cells .sq,.cells .kbx{aspect-ratio:auto;height:var(--cell);margin:0;padding:2px 4px;overflow:hidden;font-size:var(--fs);line-height:1.15}
+.cells .sq{flex-direction:row;gap:6px}
+.cells .sq svg{width:calc(var(--fs) + 7px);height:calc(var(--fs) + 7px)}
+.cells .sq b{font-size:var(--fs);min-width:0}
+.cells .kbx{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;justify-content:center;align-content:center;column-gap:7px;row-gap:1px}
+.cells .knob{grid-area:1/1/3/2;align-self:center;width:var(--knob);height:var(--knob)}
 .cells .knob::after{inset:3px}
-.list>.kbx{flex:none;gap:2px;padding:4px 2px}.list .knob{width:28px;height:28px}
+.cells .kl{grid-area:1/2;white-space:normal;word-break:keep-all;text-align:left;font-size:calc(var(--fs) - 1px);line-height:1.1}
+.cells .kv{grid-area:2/2;text-align:left;font-size:var(--fs);line-height:1.15}
+#box_sizeMode,#box_outW,#box_outH{grid-column:span 2}
+header button,header .open,.transport button,#status,.meta,.help,h2{font-size:var(--fs)}
+.list>.kbx{font-size:calc(var(--fs) - 1px)}.list .kv,.thumb{font-size:var(--fs)}
+.list>.kbx{flex:none;gap:2px;padding:4px 2px;line-height:1.2}.list .knob{width:28px;height:28px}
 .thumb img{height:clamp(44px,7vh,64px)}
-#regionPanel .cells{grid-template-columns:repeat(7,minmax(0,1fr))}
-#tonePanel .cells{grid-template-columns:repeat(6,minmax(0,1fr))}
-#exportPanel .cells{grid-template-columns:repeat(8,minmax(0,1fr))}
 }
 @media(min-width:700px) and (min-height:540px) and (orientation:landscape){
-body{--cell:clamp(54px,8.6vh,80px)}
-main{grid-template-columns:minmax(0,1fr) clamp(400px,40vw,640px);grid-template-rows:minmax(0,1fr);align-items:stretch}
+body{--cell:clamp(44px,6.8vh,62px);--knob:clamp(24px,4.2vh,36px);--fs:clamp(12px,1.7vmin,15px)}
+main{grid-template-columns:minmax(0,1fr) clamp(410px,38vw,600px);grid-template-rows:minmax(0,1fr);align-items:stretch}
 }
 @media(min-width:700px) and (min-height:540px) and (orientation:portrait){
-body{--cell:clamp(54px,5.8vh,80px)}
+body{--cell:clamp(46px,4.6vh,64px);--knob:clamp(28px,3vh,38px);--fs:clamp(13px,1.7vmin,16px)}
 main{display:flex;flex-direction:column;align-items:stretch}.col{display:contents}
 #editPanel{flex:3 1 0}#pvPanel{flex:2 1 0}
 }
-@media(min-width:700px) and (max-width:1100px) and (min-height:540px) and (orientation:landscape){.cells .sq b,.cells .kbx,.cells .kv{font-size:10px;letter-spacing:-.6px}}
+@media(min-width:700px) and (max-width:1100px) and (min-height:540px) and (orientation:landscape){body{--fs:11px;--knob:22px}.cells .sq{gap:3px}.cells .sq,.cells .kbx{padding:2px 1px;column-gap:3px;letter-spacing:-.4px}}
 /* 세로 문서: 수정 화면과 미리보기를 좌우로 나란히 */
 @media(min-width:700px) and (min-height:540px) and (orientation:landscape){
-body.doc-p{--cell:clamp(54px,8vh,78px)}
-.doc-p main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) clamp(300px,29vw,480px);grid-template-rows:auto auto minmax(0,1fr)}
+.doc-p main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) clamp(330px,32vw,520px);grid-template-rows:auto auto minmax(0,1fr)}
 .doc-p main>.col:first-child{grid-area:1/1/-1/2}.doc-p main>.col:last-child{display:contents}
 .doc-p #pvPanel{grid-area:1/2/-1/3}
 .doc-p #regionPanel,.doc-p #tonePanel,.doc-p #exportPanel{grid-column:3;align-self:start}
-.doc-p #regionPanel .cells,.doc-p #tonePanel .cells,.doc-p #exportPanel .cells{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(min-width:700px) and (min-height:540px) and (orientation:portrait){
 .doc-p main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto auto}
@@ -126,14 +128,22 @@ body.doc-p{--cell:clamp(54px,8vh,78px)}
 .doc-p #thumbs{flex-direction:row;overflow-x:auto;overflow-y:hidden;min-width:0;padding:0}
 .doc-p .item{flex:0 0 74px}.doc-p .thumb img{height:52px}
 }
+/* 가로 문서 + 넓은 가로 화면: 6열로 줄 수를 줄여 미리보기 높이를 확보 */
+@media(min-width:1200px) and (min-height:540px) and (orientation:landscape){
+body:not(.doc-p) main{grid-template-columns:minmax(0,1fr) clamp(540px,42vw,700px)}
+body:not(.doc-p) #regionPanel .cells,body:not(.doc-p) #tonePanel .cells,body:not(.doc-p) #exportPanel .cells{grid-template-columns:repeat(6,minmax(0,1fr))}
+body:not(.doc-p) #regionPanel .cells:has(#customSize[hidden]) #box_sizeMode{grid-column:1/-1}
+body:not(.doc-p) #box_quality,body:not(.doc-p) #exportAll,body:not(.doc-p) #savePdf,body:not(.doc-p) #makePdf{grid-column:span 2}
+body:not(.doc-p) .col .panel:not(#pvPanel){padding:6px 8px}
+body:not(.doc-p) .col h2,body:not(.doc-p) .col .help{margin-bottom:3px}
+}
 @media(min-width:700px) and (min-height:540px) and (max-height:640px) and (orientation:landscape){
-.doc-p #regionPanel .cells,.doc-p #tonePanel .cells,.doc-p #exportPanel .cells{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
-.doc-p .cells .sq b,.doc-p .cells .kbx,.doc-p .cells .kv{font-size:10px;letter-spacing:-.6px}
+body{--cell:40px;--knob:24px}#pvPanel{min-height:64px}.panel{padding:5px 8px}.col h2,.help{margin-bottom:3px}.col{gap:5px}
 }
 /* 나란히 배치에서 좁아지는 수정 화면의 하단 버튼 */
 @media(min-width:700px) and (min-height:540px){
 .doc-p .transport{flex-wrap:wrap;gap:5px}.doc-p #status{order:-1;flex:0 0 100%}
-.doc-p .transport button{flex:1 1 auto;padding:8px 4px;font-size:12px}
+.doc-p .transport button{flex:1 1 auto;padding:8px 4px}
 }
 </style>
 </head>
@@ -419,10 +429,12 @@ async function expand(list){
  return {files,note:notes.join(', ')};
 }
 async function load(e){const picked=[...e.target.files];e.target.value='';return loadFiles(picked)}
-async function loadFiles(picked){
+async function loadFiles(picked,folder=''){
+ const zips=picked.filter(f=>/\.zip$/i.test(f.name)),dir=folder||(picked[0]?.webkitRelativePath||'').split('/')[0];
+ const source=dir||(picked.length===1&&zips.length===1?baseName(zips[0].name):'');
  const {files,note}=await expand(picked),fs=files.sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
  if(!fs.length)return say(note||'불러올 이미지가 없습니다.');
- items.forEach(x=>URL.revokeObjectURL(x.url));items=[];selected=-1;let failed=0;
+ sourceName=source;items.forEach(x=>URL.revokeObjectURL(x.url));items=[];selected=-1;let failed=0;
  for(const f of fs){const url=URL.createObjectURL(f),img=new Image();img.src=url;try{await img.decode();const it={name:f.name,time:f.lastModified,url,img,quad:null,saved:false};it.quad=store.pages[pageKey(it)]||null;items.push(it)}catch{failed++;URL.revokeObjectURL(url)}say(`불러오는 중 ${items.length}/${fs.length}`)}
  if(store.common){globalQuad=copy(store.common);hasStandard=true}
  sortItems();selected=items.length?0:-1;refresh();say(`${items.length}개 이미지를 불러왔습니다.`+(failed?` (${failed}개는 열 수 없어 제외)`:'')+(note?` · ${note}`:''));
@@ -574,7 +586,11 @@ function enhance(src){
   else{P[i]=lut[P[i]];P[i+1]=lut[P[i+1]];P[i+2]=lut[P[i+2]]}}
  c.putImageData(id,0,0);return out;
 }
-function outName(it){return it.name.replace(/\.[^.]+$/,'')+'_보정'+($('format').value==='image/png'?'.png':'.jpg')}
+const baseName=n=>n.replace(/\.[^.]+$/,'');
+// PDF·ZIP 이름: 불러온 ZIP·폴더 이름, 없으면 1번 사진 이름
+let sourceName='';
+const bundleName=()=>sourceName||(items[0]?baseName(items[0].name):'scan');
+function outName(it){return baseName(it.name)+($('format').value==='image/png'?'.png':'.jpg')}
 function toBlob(it){const c=outputCanvas(it),q=clamp(parseFloat($('quality').value)||.92,.5,1);return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('이미지가 너무 커서 저장하지 못했습니다.')),$('format').value,q))}
 function downloadBlob(blob,name){const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
 const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
@@ -595,7 +611,7 @@ $('exportAll').onclick=async()=>{if(!items.length)return say('먼저 이미지�
   for(let i=0;i<items.length;i++){say(`보정 중 ${i+1}/${items.length}`);await new Promise(r=>setTimeout(r,20));
    let name=outName(items[i]);for(let k=2;used.has(name);k++)name=outName(items[i]).replace(/(\.\w+)$/,`_${k}$1`);used.add(name);
    files.push({name,data:new Uint8Array(await (await toBlob(items[i])).arrayBuffer())});items[i].saved=true}
-  downloadBlob(makeZip(files),'보정결과.zip');renderThumbs();say(`${files.length}장을 보정결과.zip으로 저장 요청했습니다.`)}
+  const zipName=bundleName()+'.zip';downloadBlob(makeZip(files),zipName);renderThumbs();say(`${files.length}장을 ${zipName} 파일로 저장 요청했습니다.`)}
  catch(e){say(e.message)}finally{btn.disabled=false}};
 async function composePages(){
  if(!items.length){say('먼저 이미지를 불러오세요.');return null}
@@ -636,14 +652,14 @@ function makePdf(pages,mmW,mmH){
 $('savePdf').onclick=async()=>{const b=$('savePdf');b.disabled=true;
  try{const r=await composePages();if(!r)return;say('PDF 만드는 중…');const jpgs=[];
   for(const p of r.pages){const blob=await new Promise(ok=>p.toBlob(ok,'image/jpeg',.92));jpgs.push({w:p.width,h:p.height,data:new Uint8Array(await blob.arrayBuffer())})}
-  downloadBlob(makePdf(jpgs,r.mmW,r.mmH),'보정결과.pdf');items.forEach(x=>x.saved=true);renderThumbs();say(`${r.pages.length}페이지 PDF(보정결과.pdf) 저장을 요청했습니다.`)}
+  const pdfName=bundleName()+'.pdf';downloadBlob(makePdf(jpgs,r.mmW,r.mmH),pdfName);items.forEach(x=>x.saved=true);renderThumbs();say(`${r.pages.length}페이지 PDF(${pdfName}) 저장을 요청했습니다.`)}
  catch(e){say(e.message)}finally{b.disabled=false}};
 $('makePdf').onclick=async()=>{try{
  const r=await composePages();if(!r)return;const {pages,portrait,mmW,mmH}=r;
  $('printFrame')?.remove();
  const f=document.createElement('iframe');f.id='printFrame';f.style.cssText='position:fixed;width:0;height:0;border:0';
- f.onload=()=>setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print()},300);
- f.srcdoc='<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}body{margin:0}.p{width:'+mmW+'mm;height:'+(mmH-.3)+'mm;break-after:page;overflow:hidden}.p:last-child{break-after:auto}img{display:block;width:'+mmW+'mm;height:'+(mmH-.3)+'mm;object-fit:contain}</style></head><body>'+pages.map(p=>'<div class="p"><img src="'+p.toDataURL('image/jpeg',.94)+'"></div>').join('')+'</body></html>';
+ f.onload=()=>setTimeout(()=>{const t=document.title;document.title=bundleName();f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>document.title=t,1000)},300);
+ f.srcdoc='<!doctype html><html><head><meta charset="utf-8"><title>'+escapeHtml(bundleName())+'</title><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}body{margin:0}.p{width:'+mmW+'mm;height:'+(mmH-.3)+'mm;break-after:page;overflow:hidden}.p:last-child{break-after:auto}img{display:block;width:'+mmW+'mm;height:'+(mmH-.3)+'mm;object-fit:contain}</style></head><body>'+pages.map(p=>'<div class="p"><img src="'+p.toDataURL('image/jpeg',.94)+'"></div>').join('')+'</body></html>';
  document.body.append(f);
  say(`${pages.length}페이지 구성 완료. 인쇄 창에서 PDF로 저장을 선택하세요.`);
 }catch(e){say(e.message)}};
@@ -701,7 +717,7 @@ addEventListener('drop',async e=>{
  if(!hasFiles(e))return;e.preventDefault();dragDepth=0;dropBox.hidden=true;
  const dt=e.dataTransfer,ents=[...(dt.items||[])].map(i=>i.kind==='file'&&i.webkitGetAsEntry?i.webkitGetAsEntry():null).filter(Boolean),plain=[...dt.files],out=[];
  try{if(ents.length)for(const en of ents)await readEntry(en,out);else out.push(...plain)}catch{out.length=0;out.push(...plain)}
- loadFiles(out)});
+ loadFiles(out,ents.length===1&&ents[0].isDirectory?ents[0].name:'')});
 
 // 설치(PWA)
 let installEvt=null;const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
