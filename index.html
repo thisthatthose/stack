@@ -19,12 +19,14 @@ button.primary,.open.primary,.tabs button.on{background:linear-gradient(#10b4ff,
 main{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:10px;align-items:start}.col{display:flex;flex-direction:column;gap:10px;min-width:0}
 .meta{display:flex;gap:10px;align-items:center;margin-bottom:8px}.badge{background:var(--inset);border:1px solid var(--line);border-radius:4px;color:var(--cyan);padding:4px 10px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #info{color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
-.viewer{display:grid;grid-template-columns:136px minmax(0,1fr);gap:8px;height:72vh;min-height:360px}
+.viewer{display:grid;grid-template-columns:minmax(0,1fr) 148px;gap:8px;height:72vh;min-height:360px}
 .stage{min-width:0;min-height:0;background:#000;border-radius:5px;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #preview{max-width:100%;max-height:100%;touch-action:none;cursor:crosshair}
 .transport{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}.transport .grow{flex:1}#status{color:var(--cyan);min-height:18px}
-#thumbs{display:flex;flex-direction:column;gap:6px;overflow-y:auto;position:relative;min-height:0;padding-right:3px}
-.thumb{flex:0 0 auto;padding:4px;font-weight:400;font-size:12px}.thumb img{display:block;width:100%;height:64px;object-fit:cover;border-radius:3px;margin-bottom:3px}
+.list{display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
+#thumbs{flex:1;display:flex;flex-direction:column;gap:6px;overflow-y:auto;position:relative;min-height:0;padding-right:3px}
+.item{position:relative;flex:0 0 auto}.del{position:absolute;top:2px;right:2px;width:24px;height:24px;padding:0;line-height:1;font-size:16px;background:rgba(10,12,16,.85);border-color:#59616f}.del:hover{background:#d92d4a;border-color:#ff6b81}
+.thumb{width:100%;padding:4px;font-weight:400;font-size:12px}.thumb img{display:block;width:100%;height:64px;object-fit:cover;border-radius:3px;margin-bottom:3px}
 .thumb.own span{color:var(--orange)}.thumb.active{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}
 .help{color:var(--mute);line-height:1.6;margin:8px 0;min-height:42px}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}.btns .wide{grid-column:1/-1}
@@ -36,7 +38,7 @@ label{display:block;color:var(--mute);margin:10px 0 4px}.row{display:flex;gap:8p
 .knob{--t:0;width:44px;height:44px;border-radius:50%;position:relative;cursor:ns-resize;touch-action:none;background:conic-gradient(from 225deg,var(--blue) calc(var(--t)*270deg),#333a46 0 270deg,transparent 0)}
 .knob::after{content:"";position:absolute;inset:4px;border-radius:50%;background:radial-gradient(#3a414e,#20252e)}
 .knob i{position:absolute;inset:0;z-index:1;transform:rotate(calc(var(--t)*270deg - 135deg))}.knob i::after{content:"";position:absolute;left:21px;top:8px;width:2px;height:10px;background:var(--cyan)}
-@media(max-width:950px){main{grid-template-columns:minmax(0,1fr)}.viewer{grid-template-columns:minmax(0,1fr);height:auto}.stage{grid-row:1;height:46vh;min-height:240px}#thumbs{flex-direction:row;overflow-x:auto}.thumb{flex:0 0 110px}}
+@media(max-width:950px){main{grid-template-columns:minmax(0,1fr)}.viewer{grid-template-columns:minmax(0,1fr);height:auto}.stage{grid-row:1;height:46vh;min-height:240px}#thumbs{flex-direction:row;overflow-x:auto}.item{flex:0 0 110px}}
 </style>
 </head>
 <body>
@@ -48,7 +50,7 @@ label{display:block;color:var(--mute);margin:10px 0 4px}.row{display:flex;gap:8p
 <div class="col">
 <section class="panel">
 <div class="meta"><span class="badge" id="counter">0 / 0</span><span id="info">파일 열기 또는 폴더 열기로 사진을 불러오세요.</span></div>
-<div class="viewer"><div id="thumbs" aria-label="페이지 목록"></div><div class="stage"><canvas id="preview" width="900" height="560"></canvas></div></div>
+<div class="viewer"><div class="stage"><canvas id="preview" width="900" height="560"></canvas></div><div class="list"><select id="sortBy" aria-label="사진 목록 정렬"><option value="name">이름순</option><option value="time">만든 순서</option></select><div id="thumbs" aria-label="사진 목록"></div></div></div>
 <div class="transport"><button id="prev">이전</button><button id="next">다음</button><span id="status" class="grow" role="status"></span><button id="saveOne">이 페이지 저장</button><button id="saveNext" class="primary">저장 후 다음</button></div>
 </section>
 </div>
@@ -76,7 +78,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const copy=q=>q.map(p=>[...p]);
 function say(s){$('status').textContent=s}
 function active(){return items[selected]}
-function quadOf(it){return it?.quad||globalQuad}
+function quadOf(it){return (it!==items[0]&&it?.quad)||globalQuad}
 // 기준 확정 전에는 공통 초안을, 확정 후에는 그 사진만 수정합니다.
 // mode 'all' = 일괄 영역 편집, 'page' = 이 페이지만 편집
 function shown(){return mode==='all'?globalQuad:quadOf(active())}
@@ -92,7 +94,7 @@ function persist(){
 function valid(q){let sign=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(z)<1e-5)return false;if(sign&&Math.sign(z)!==sign)return false;sign=Math.sign(z)}return sign>0}
 function draw(){
  mode=selected===0?'all':'page';
- if(!active()){canvas.width=900;canvas.height=650;view=null;ctx.fillStyle='#8993a2';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('이미지를 불러오세요',450,325);$('counter').textContent='사진 0장';return}
+ if(!active()){canvas.width=900;canvas.height=650;view=null;ctx.fillStyle='#8993a2';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('이미지를 불러오세요',450,325);$('counter').textContent='0 / 0';$('info').textContent='파일 열기 또는 폴더 열기로 사진을 불러오세요.';return}
  const im=active().img,pad=24,scale=Math.min(1600/im.width,1000/im.height),w=Math.round(im.width*scale),h=Math.round(im.height*scale);
  canvas.width=w+pad*2;canvas.height=h+pad*2;view={x:pad,y:pad,w,h};
  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,pad,pad,w,h);
@@ -114,16 +116,29 @@ function draw(){
 }
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function syncMode(){
- const own=items.filter(x=>x.quad).length;
+ const own=items.slice(1).filter(x=>x.quad).length;
  $('modeHelp').textContent=!active()?'1번 사진의 영역이 전체에 적용됩니다.':mode==='all'?`1번 사진: 여기서 정한 영역이 전체에 적용됩니다.${own?` 개별 지정한 ${own}장은 유지됩니다.`:''}`:active().quad?'개별 영역: 이 사진에만 적용됩니다.':'1번 영역을 사용 중입니다. 점을 옮기면 이 사진만 바뀝니다.';
- $('useGlobal').disabled=!active()?.quad;$('applyGlobal').disabled=!own;
+ $('useGlobal').disabled=mode==='all'||!active()?.quad;$('applyGlobal').disabled=!own;
 }
 function renderThumbs(){
- const box=$('thumbs');box.innerHTML='';
- items.forEach((it,i)=>{const d=document.createElement('button');d.className='thumb'+(i===selected?' active':'')+(it.quad?' own':'');d.title=it.name;
+ const box=$('thumbs'),top=box.scrollTop,left=box.scrollLeft;box.innerHTML='';
+ items.forEach((it,i)=>{const wrap=document.createElement('div');wrap.className='item';
+ const d=document.createElement('button');d.className='thumb'+(i===selected?' active':'')+(i&&it.quad?' own':'');d.title=it.name;
  const im=document.createElement('img');im.src=it.url;im.alt='';const sp=document.createElement('span');sp.textContent=(i+1)+(i===0?' 일괄':it.quad?' 개별':'')+(it.saved?' ✓':'');
- d.append(im,sp);d.onclick=()=>select(i);box.append(d);if(i===selected){box.scrollTop=d.offsetTop-box.clientHeight/2+d.offsetHeight/2;box.scrollLeft=d.offsetLeft-box.clientWidth/2+d.offsetWidth/2}});
+ d.append(im,sp);d.onclick=()=>select(i);
+ const x=document.createElement('button');x.className='del';x.textContent='×';x.title='목록에서 삭제';x.setAttribute('aria-label',it.name+' 목록에서 삭제');x.onclick=()=>removeItem(i);
+ wrap.append(d,x);box.append(wrap)});
+ box.scrollTop=top;box.scrollLeft=left;
+ box.children[selected]?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
+function removeItem(i){
+ const [gone]=items.splice(i,1);URL.revokeObjectURL(gone.url);
+ if(i<selected||selected>=items.length)selected--;
+ drag=-1;box=null;refresh();say(`${gone.name}을(를) 목록에서 삭제했습니다. 원본 파일은 그대로입니다.`);
+}
+const byName=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true});
+function sortItems(){items.sort($('sortBy').value==='time'?(a,b)=>a.time-b.time||byName(a,b):byName)}
+$('sortBy').onchange=()=>{const cur=active();sortItems();selected=items.indexOf(cur);refresh();if(items.length)say(`정렬했습니다. 1번은 ${items[0].name}`)};
 function preview(){
  clearTimeout(timer);timer=setTimeout(()=>{const r=$('result');if(!active()){r.width=480;r.height=200;return}
  try{const q=shown(),o=warpImage(active(),...fitSize(outSize(active(),q),640),q);r.width=o.width;r.height=o.height;r.getContext('2d').drawImage(o,0,0)}catch(e){r.width=480;r.height=200;say(e.message)}},30);
@@ -135,9 +150,9 @@ async function load(e){
  const fs=[...e.target.files].filter(f=>/^image\//.test(f.type)).sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
  e.target.value='';if(!fs.length)return say('불러올 이미지가 없습니다.');
  items.forEach(x=>URL.revokeObjectURL(x.url));items=[];selected=-1;let failed=0;
- for(const f of fs){const url=URL.createObjectURL(f),img=new Image();img.src=url;try{await img.decode();const it={name:f.name,url,img,quad:null,saved:false};it.quad=store.pages[pageKey(it)]||null;items.push(it)}catch{failed++;URL.revokeObjectURL(url)}say(`불러오는 중 ${items.length}/${fs.length}`)}
+ for(const f of fs){const url=URL.createObjectURL(f),img=new Image();img.src=url;try{await img.decode();const it={name:f.name,time:f.lastModified,url,img,quad:null,saved:false};it.quad=store.pages[pageKey(it)]||null;items.push(it)}catch{failed++;URL.revokeObjectURL(url)}say(`불러오는 중 ${items.length}/${fs.length}`)}
  if(store.common){globalQuad=copy(store.common);hasStandard=true}
- if(items[0])items[0].quad=null;selected=items.length?0:-1;refresh();say(`${items.length}개 이미지를 불러왔습니다.`+(failed?` (${failed}개는 열 수 없어 제외)`:''));
+ sortItems();selected=items.length?0:-1;refresh();say(`${items.length}개 이미지를 불러왔습니다.`+(failed?` (${failed}개는 열 수 없어 제외)`:''));
 }
 $('files').onchange=load;$('folder').onchange=load;
 $('resetAll').onclick=()=>{if(!confirm('모든 페이지의 영역을 지울까요?'))return;items.forEach(x=>{x.quad=null;x.saved=false});globalQuad=FULL();hasStandard=false;mode='all';store={common:null,pages:{}};persist();refresh();say('모든 영역을 초기화했습니다.')};
