@@ -21,15 +21,16 @@ hr{border:0;border-top:1px solid #e7ebf0;margin:15px 0}
 #thumbs{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto;margin-top:10px}
 .thumb{display:flex;align-items:center;gap:8px;padding:6px;border:1px solid #e3e8ef;border-radius:8px;cursor:pointer}
 .thumb.active{border-color:#2583d8;background:#f0f7ff}.thumb img{width:48px;height:48px;object-fit:cover;border-radius:5px;background:#eee}
-.thumb span{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.thumb em{font-style:normal;font-size:11px;color:#205c9c;white-space:nowrap}.thumb span{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 #work{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px}
 .previewbox{background:#eef1f5;border-radius:10px;min-height:440px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:12px}
-canvas{max-width:100%;max-height:70vh;object-fit:contain;background:white;box-shadow:0 2px 12px #0002;touch-action:none}
+canvas{max-width:100%;max-height:70vh;width:auto;height:auto;background:white;box-shadow:0 2px 12px #0002}#preview{touch-action:none;cursor:crosshair}#result{display:block;margin:6px auto 0;max-height:320px}
 .side{min-width:0}.stat{font-size:12px;color:#5c6675;line-height:1.7;margin-top:10px}
 .pill{display:inline-block;background:#eaf2ff;color:#205c9c;border-radius:20px;padding:3px 8px;font-size:11px}
 .notice{background:#fff8e8;border:1px solid #f1dfb5;border-radius:8px;padding:9px;font-size:12px;line-height:1.5;color:#73551c;margin-top:10px}
 #status{font-size:12px;color:#286b4c;margin-top:10px;min-height:18px}
 @media(max-width:950px){main{grid-template-columns:1fr}#work{grid-template-columns:1fr}.previewbox{min-height:300px}}
+[hidden]{display:none!important}#work{align-items:start}.previewbox{align-items:flex-start}
 </style>
 </head>
 <body>
@@ -37,33 +38,32 @@ canvas{max-width:100%;max-height:70vh;object-fit:contain;background:white;box-sh
 <main>
 <section class="panel">
 <h2>1. 이미지 불러오기</h2>
-<input id="files" type="file" accept="image/*" multiple webkitdirectory>
-<div class="muted">폴더 선택 또는 파일 여러 개 선택. JPG·PNG·WEBP 지원.</div>
+<label>파일 선택</label><input id="files" type="file" accept="image/*" multiple>
+<label>또는 폴더 선택</label><input id="folder" type="file" webkitdirectory multiple>
+<div class="muted">JPG·PNG·WEBP 지원. 원본 파일은 변경하지 않습니다.</div>
 <div class="actions"><button class="secondary" id="sortName">이름순 정렬</button><button class="secondary" id="resetAll">전체 보정 초기화</button></div>
 <div id="thumbs"></div>
 <hr>
-<h2>2. 공통 원근 보정</h2>
-<div class="muted">원본 사진에서 B 영역의 네 모서리 점을 직접 지정하세요. 선택한 사각형 영역만 원근 보정한 뒤 결과 크기로 자동 크롭합니다. 이 기준은 다음 사진에도 공통 적용되며, 사진마다 모서리를 개별 수정할 수 있습니다.</div>
-<label>결과 너비 (픽셀)</label><input id="outW" type="number" min="100" max="12000" value="1600">
-<label>결과 높이 (픽셀) — 비율 기준</label><input id="outH" type="number" min="100" max="12000" value="2200">
-<div class="row"><button id="applyGlobal">이 기준을 다음 사진에도 적용</button><button class="secondary" id="resetCorners">모서리 초기화</button></div>
-<div class="notice">각 사진의 원본 구도가 크게 다르면 전체 적용 후 해당 사진을 선택해 개별 보정하세요. 원본 파일은 변경하지 않습니다.</div>
+<h2>2. B 영역 지정</h2>
+<div class="muted">원본 사진 위에서 B 영역을 대각선으로 드래그한 뒤, 네 점을 모서리에 맞추세요. 처음 저장하면 이 영역이 공통 기준이 됩니다.</div>
+<label>결과 크기</label><select id="sizeMode"><option value="auto">자동 (지정 영역의 크기·비율)</option><option value="a4p">A4 세로 비율</option><option value="a4l">A4 가로 비율</option><option value="custom">직접 입력</option></select>
+<div class="row" id="customSize" hidden><div><label>너비(px)</label><input id="outW" type="number" min="100" max="8000" value="1600"></div><div><label>높이(px)</label><input id="outH" type="number" min="100" max="8000" value="2200"></div></div>
+<div class="actions"><button id="applyGlobal">이 영역을 공통 기준으로</button><button class="secondary" id="resetCorners">영역 다시 지정</button></div>
 <hr>
-<h2>3. 선택 사진 개별 보정</h2>
-<div class="muted">선택한 사진만 별도 모서리 위치를 저장합니다.</div>
-<div class="actions"><button class="secondary" id="useGlobal">공통값으로 되돌리기</button><button id="saveOne">선택 사진 저장</button></div>
+<h2>3. 저장하고 다음 사진</h2>
+<div class="muted">기준을 정한 뒤 점을 옮기면 그 사진만 바뀝니다.</div>
+<div class="actions"><button class="green" id="saveNext">저장 후 다음</button><button class="secondary" id="saveOne">선택 사진만 저장</button><button class="secondary" id="useGlobal">공통값으로 되돌리기</button></div>
 <hr>
 <h2>4. 일괄 출력</h2>
 <label>개별 이미지 파일 형식</label>
 <select id="format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select>
 <label>JPG 품질</label><input id="quality" type="number" min="0.5" max="1" step="0.05" value="0.92">
-<div class="actions"><button class="green" id="exportAll">원근 보정·자동 크롭 저장</button></div>
+<div class="actions"><button class="green" id="exportAll">전체 보정 결과 ZIP 저장</button></div>
 <hr>
 <h2>5. A4 자동 연결</h2>
 <label>페이지 방향</label><select id="orientation"><option value="portrait">A4 세로</option><option value="landscape">A4 가로</option></select>
 <label>페이지 여백 (mm)</label><input id="margin" type="number" min="0" max="30" value="8">
 <label>사진 사이 간격 (mm)</label><input id="gap" type="number" min="0" max="30" value="2">
-<label>사진 너비 맞춤</label><select id="fit"><option value="width">페이지 너비에 맞춤</option><option value="actual">원본 비율 유지 후 너비 맞춤</option></select>
 <div class="actions"><button class="green" id="makePdf">A4 연결 PDF 만들기 / 인쇄</button></div>
 <div class="muted">사진을 순서대로 세로 연결합니다. 페이지 끝을 넘으면 다음 페이지로 이어지며, 긴 사진은 페이지 경계에서 분할됩니다.</div>
 <div id="status"></div>
@@ -75,87 +75,156 @@ canvas{max-width:100%;max-height:70vh;object-fit:contain;background:white;box-sh
 <div class="previewbox"><canvas id="preview" width="900" height="650"></canvas></div>
 <div class="side">
 <h2>선택 사진 정보</h2><div id="info" class="stat">이미지를 불러오세요.</div>
-<div class="notice">원본 사진에서 보정할 B 영역의 네 모서리를 드래그하세요.<br>① 좌상단 ② 우상단 ③ 우하단 ④ 좌하단 순서입니다.<br><br>초록색 영역만 원근 보정·자동 크롭되어 저장됩니다.</div>
+<div class="notice">점 순서: ① 좌상 ② 우상 ③ 우하 ④ 좌하<br>점을 끄는 동안 확대경이 표시됩니다.</div>
+<h2 style="margin-top:12px">결과 미리보기</h2><canvas id="result" width="240" height="180"></canvas>
 <div class="actions"><button class="secondary" id="prev">이전</button><button class="secondary" id="next">다음</button></div>
-<div class="actions"><button id="previewReset" class="secondary">미리보기 갱신</button></div>
 </div>
 </div>
 </section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let items=[],selected=-1,globalQuad=[[0,0],[1,0],[1,1],[0,1]],drag=-1,view=null;
+const FULL=()=>[[0,0],[1,0],[1,1],[0,1]];
+let items=[],selected=-1,globalQuad=FULL(),hasStandard=false,drag=-1,box=null,view=null,timer=0;
 const canvas=$('preview'),ctx=canvas.getContext('2d');
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const copy=q=>q.map(p=>[...p]);
 function say(s){$('status').textContent=s}
 function active(){return items[selected]}
-function quad(){return active()?.quad||globalQuad}
+function quadOf(it){return it?.quad||globalQuad}
+// 기준 확정 전에는 공통 초안을, 확정 후에는 그 사진만 수정합니다.
+function setQuad(q){if(hasStandard)active().quad=q;else globalQuad=q}
+function setStandard(){if(!active())return;globalQuad=copy(quadOf(active()));active().quad=null;hasStandard=true}
+function valid(q){let sign=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],c=q[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(z)<1e-5)return false;if(sign&&Math.sign(z)!==sign)return false;sign=Math.sign(z)}return sign>0}
 function draw(){
- ctx.clearRect(0,0,canvas.width,canvas.height);
- if(!active()){ctx.fillStyle='#8993a2';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('이미지를 불러오세요',450,325);return}
- const im=active().img,scale=Math.min(820/im.width,560/im.height),w=im.width*scale,h=im.height*scale,x=(900-w)/2,y=(650-h)/2;
- view={x,y,w,h,scale};
- ctx.fillStyle='#fff';ctx.fillRect(0,0,900,650);ctx.drawImage(im,x,y,w,h);
- const q=quad().map(p=>[x+p[0]*w,y+p[1]*h]);
+ if(!active()){canvas.width=900;canvas.height=650;view=null;ctx.fillStyle='#8993a2';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('이미지를 불러오세요',450,325);$('counter').textContent='사진 0장';return}
+ const im=active().img,pad=24,scale=Math.min(1100/im.width,900/im.height),w=Math.round(im.width*scale),h=Math.round(im.height*scale);
+ canvas.width=w+pad*2;canvas.height=h+pad*2;view={x:pad,y:pad,w,h};
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,pad,pad,w,h);
+ const k=canvas.width/(canvas.getBoundingClientRect().width||canvas.width);
+ const q=quadOf(active()).map(p=>[pad+p[0]*w,pad+p[1]*h]),color=valid(quadOf(active()))?'#11a66a':'#d33';
  ctx.beginPath();q.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
- ctx.fillStyle='rgba(25,190,110,.13)';ctx.fill();ctx.strokeStyle='#11a66a';ctx.lineWidth=3;ctx.stroke();
- q.forEach((p,i)=>{ctx.beginPath();ctx.arc(p[0],p[1],8,0,Math.PI*2);ctx.fillStyle='#13a66a';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(i+1,p[0],p[1]+4)});
+ ctx.fillStyle='rgba(25,190,110,.13)';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2*k;ctx.stroke();
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`bold ${11*k}px sans-serif`;
+ q.forEach((p,i)=>{ctx.beginPath();ctx.arc(p[0],p[1],9*k,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();ctx.fillStyle='#fff';ctx.fillText(i+1,p[0],p[1])});
+ if(drag>=0){ // 확대경
+  const p=quadOf(active())[drag],R=80*k,Z=4,cx=p[0]<.5?canvas.width-R-8:R+8,cy=R+8,sx=p[0]*im.width,sy=p[1]*im.height,sr=R/(scale*Z);
+  ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.clip();ctx.fillStyle='#333';ctx.fillRect(cx-R,cy-R,R*2,R*2);
+  ctx.drawImage(im,sx-sr,sy-sr,sr*2,sr*2,cx-R,cy-R,R*2,R*2);
+  ctx.strokeStyle='#ff2d55';ctx.lineWidth=k;ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();ctx.restore()}
  $('counter').textContent=`사진 ${items.length}장 · ${selected+1}/${items.length}`;
- $('info').innerHTML=`<b>${escapeHtml(active().name)}</b><br>원본: ${im.width} × ${im.height}px<br>개별 보정: ${active().quad?'적용':'공통값 사용'}<br>출력: ${$('outW').value} × ${$('outH').value}px`;
+ const [W,H]=outSize(active());
+ $('info').innerHTML=`<b>${escapeHtml(active().name)}</b><br>원본: ${im.width} × ${im.height}px<br>영역: ${active().quad?'이 사진만 개별 수정':hasStandard?'공통 기준':'지정 중 (기준 미확정)'}<br>출력: ${W} × ${H}px`;
 }
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderThumbs(){
  $('thumbs').innerHTML='';
  items.forEach((it,i)=>{const d=document.createElement('div');d.className='thumb'+(i===selected?' active':'');
  const im=document.createElement('img');im.src=it.url;const sp=document.createElement('span');sp.textContent=(i+1)+'. '+it.name;
- d.append(im,sp);d.onclick=()=>{selected=i;draw();renderThumbs()};$('thumbs').append(d)});
+ const em=document.createElement('em');em.textContent=(it.quad?'개별 ':'')+(it.saved?'✓':'');
+ d.append(im,sp,em);d.onclick=()=>select(i);$('thumbs').append(d)});
 }
-$('files').onchange=async e=>{
- const fs=[...e.target.files].filter(f=>f.type.startsWith('image/')).sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
- items=[];selected=-1;
- for(const f of fs){const url=URL.createObjectURL(f);const img=new Image();img.src=url;await img.decode();items.push({name:f.name,file:f,url,img,quad:null})}
- if(items.length)selected=0;renderThumbs();draw();say(`${items.length}개 이미지를 불러왔습니다.`);
-};
-$('sortName').onclick=()=>{items.sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));selected=items.length?0:-1;renderThumbs();draw()};
-$('resetAll').onclick=()=>{items.forEach(x=>x.quad=null);globalQuad=[[0,0],[1,0],[1,1],[0,1]];draw();say('모든 보정값을 초기화했습니다.')};
-$('resetCorners').onclick=()=>{globalQuad=[[0,0],[1,0],[1,1],[0,1]];if(active())active().quad=null;draw()};
-$('useGlobal').onclick=()=>{if(active()){active().quad=null;draw()}};
-$('applyGlobal').onclick=()=>{if(!active())return;globalQuad=quad().map(p=>[...p]);items.forEach(x=>x.quad=null);draw();say('현재 모서리 모양을 전체 사진의 공통값으로 설정했습니다.')};
-$('saveOne').onclick=async()=>{if(!active())return;await saveItem(active());say('선택 사진을 저장했습니다.')};
-$('prev').onclick=()=>{if(items.length){selected=(selected-1+items.length)%items.length;draw();renderThumbs()}};
-$('next').onclick=()=>{if(items.length){selected=(selected+1)%items.length;draw();renderThumbs()}};
-$('previewReset').onclick=draw;
-canvas.addEventListener('pointerdown',e=>{if(!view||!active())return;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;
- const q=quad();let best=18;drag=-1;q.forEach((p,i)=>{const px=view.x+p[0]*view.w,py=view.y+p[1]*view.h,d=Math.hypot(px-x,py-y);if(d<best){best=d;drag=i}});if(drag>=0)canvas.setPointerCapture(e.pointerId)});
-canvas.addEventListener('pointermove',e=>{if(drag<0||!view||!active())return;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;let q=quad().map(p=>[...p]);q[drag]=[clamp((x-view.x)/view.w,0,1),clamp((y-view.y)/view.h,0,1)];if(active().quad)active().quad=q;else globalQuad=q;draw()});
-canvas.addEventListener('pointerup',()=>drag=-1);canvas.addEventListener('pointercancel',()=>drag=-1);
-function solve3(a,b){for(let i=0;i<3;i++){let m=i;for(let j=i+1;j<3;j++)if(Math.abs(a[j][i])>Math.abs(a[m][i]))m=j;[a[i],a[m]]=[a[m],a[i]];[b[i],b[m]]=[b[m],b[i]];let d=a[i][i];if(Math.abs(d)<1e-10)return null;for(let k=i;k<3;k++)a[i][k]/=d;b[i]/=d;for(let j=0;j<3;j++)if(j!==i){d=a[j][i];for(let k=i;k<3;k++)a[j][k]-=d*a[i][k];b[j]-=d*b[i]}}return b}
+function preview(){
+ clearTimeout(timer);timer=setTimeout(()=>{const r=$('result');if(!active()){r.width=240;r.height=180;return}
+ try{const o=warpImage(active(),...fitSize(outSize(active()),480));r.width=o.width;r.height=o.height;r.getContext('2d').drawImage(o,0,0)}catch(e){r.width=240;r.height=180;say(e.message)}},30);
+}
+function refresh(){draw();renderThumbs();preview()}
+function select(i){selected=i;drag=-1;box=null;refresh()}
+async function load(e){
+ const fs=[...e.target.files].filter(f=>/^image\//.test(f.type)).sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
+ e.target.value='';if(!fs.length)return say('불러올 이미지가 없습니다.');
+ items.forEach(x=>URL.revokeObjectURL(x.url));items=[];selected=-1;let failed=0;
+ for(const f of fs){const url=URL.createObjectURL(f),img=new Image();img.src=url;try{await img.decode();items.push({name:f.name,url,img,quad:null,saved:false})}catch{failed++;URL.revokeObjectURL(url)}say(`불러오는 중 ${items.length}/${fs.length}`)}
+ selected=items.length?0:-1;refresh();say(`${items.length}개 이미지를 불러왔습니다.`+(failed?` (${failed}개는 열 수 없어 제외)`:''));
+}
+$('files').onchange=load;$('folder').onchange=load;
+$('sortName').onclick=()=>{items.sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));select(items.length?0:-1)};
+function clearAll(){items.forEach(x=>{x.quad=null;x.saved=false});globalQuad=FULL();hasStandard=false;refresh()}
+$('resetAll').onclick=()=>{clearAll();say('모든 보정값을 초기화했습니다.')};
+$('resetCorners').onclick=()=>{if(!active())return;if(hasStandard)active().quad=FULL();else globalQuad=FULL();refresh();say('B 영역을 다시 드래그하세요.')};
+$('useGlobal').onclick=()=>{if(active()){active().quad=null;refresh()}};
+$('applyGlobal').onclick=()=>{if(!active())return;if(!valid(quadOf(active())))return say('모서리 순서가 꼬였습니다. 점 위치를 확인하세요.');setStandard();refresh();say('공통 기준으로 지정했습니다. 개별 수정한 다른 사진은 그대로 유지됩니다.')};
+$('saveOne').onclick=()=>save(false);$('saveNext').onclick=()=>save(true);
+async function save(goNext){
+ if(!active())return say('먼저 이미지를 불러오세요.');
+ try{if(!hasStandard)setStandard();const it=active();downloadBlob(await toBlob(it),outName(it));it.saved=true;
+ if(goNext&&selected<items.length-1)select(selected+1);else refresh();say(`${outName(it)} 저장을 요청했습니다.`)}catch(e){say(e.message)}
+}
+$('prev').onclick=()=>{if(items.length)select((selected-1+items.length)%items.length)};
+$('next').onclick=()=>{if(items.length)select((selected+1)%items.length)};
+$('sizeMode').onchange=()=>{$('customSize').hidden=$('sizeMode').value!=='custom';draw();preview()};
+$('outW').oninput=$('outH').oninput=()=>{draw();preview()};
+window.addEventListener('resize',draw);
+function pos(e){const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;return {x,y,k:canvas.width/r.width,n:[clamp((x-view.x)/view.w,0,1),clamp((y-view.y)/view.h,0,1)]}}
+canvas.addEventListener('pointerdown',e=>{if(!view||!active())return;const m=pos(e);let best=24*m.k;drag=-1;box=null;
+ quadOf(active()).forEach((p,i)=>{const d=Math.hypot(view.x+p[0]*view.w-m.x,view.y+p[1]*view.h-m.y);if(d<best){best=d;drag=i}});
+ // 영역이 아직 없으면(전체 선택 상태) 대각선 드래그로 새로 지정
+ if(drag<0&&JSON.stringify(quadOf(active()))===JSON.stringify(FULL()))box=m.n;
+ if(drag>=0||box){canvas.setPointerCapture(e.pointerId);draw()}});
+canvas.addEventListener('pointermove',e=>{if(!active()||(drag<0&&!box))return;const n=pos(e).n;
+ if(box){const x0=Math.min(box[0],n[0]),x1=Math.max(box[0],n[0]),y0=Math.min(box[1],n[1]),y1=Math.max(box[1],n[1]);if(x1-x0<.02||y1-y0<.02)return;setQuad([[x0,y0],[x1,y0],[x1,y1],[x0,y1]])}
+ else{const q=copy(quadOf(active()));q[drag]=n;setQuad(q)}draw()});
+const end=()=>{if(drag<0&&!box)return;drag=-1;box=null;if(active())active().saved=false;refresh()};
+canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
 function homography(src,dst){const A=[],B=[];for(let i=0;i<4;i++){const [x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);B.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);B.push(v)}const M=A.map((r,i)=>[...r,B[i]]);for(let i=0;i<8;i++){let m=i;for(let j=i+1;j<8;j++)if(Math.abs(M[j][i])>Math.abs(M[m][i]))m=j;[M[i],M[m]]=[M[m],M[i]];let d=M[i][i];if(Math.abs(d)<1e-12)throw Error('모서리 위치가 겹쳐 변형할 수 없습니다.');for(let k=i;k<9;k++)M[i][k]/=d;for(let j=0;j<8;j++)if(j!==i){d=M[j][i];for(let k=i;k<9;k++)M[j][k]-=d*M[i][k]}}return M.map(r=>r[8]).concat(1)}
 function projectPoint(H,x,y){const z=H[6]*x+H[7]*y+1;return [(H[0]*x+H[1]*y+H[2])/z,(H[3]*x+H[4]*y+H[5])/z]}
-function affineFrom3(src,dst){const a=[[src[0][0],src[0][1],1,0,0,0],[0,0,0,src[0][0],src[0][1],1],[src[1][0],src[1][1],1,0,0,0],[0,0,0,src[1][0],src[1][1],1],[src[2][0],src[2][1],1,0,0,0],[0,0,0,src[2][0],src[2][1],1]],b=[dst[0][0],dst[0][1],dst[1][0],dst[1][1],dst[2][0],dst[2][1]];let m=a.map((r,i)=>[...r,b[i]]);for(let i=0;i<6;i++){let p=i;for(let j=i+1;j<6;j++)if(Math.abs(m[j][i])>Math.abs(m[p][i]))p=j;[m[i],m[p]]=[m[p],m[i]];let d=m[i][i];if(Math.abs(d)<1e-10)return null;for(let k=i;k<7;k++)m[i][k]/=d;for(let j=0;j<6;j++)if(j!==i){d=m[j][i];for(let k=i;k<7;k++)m[j][k]-=d*m[i][k]}}let v=m.map(r=>r[6]);return {a:v[0],c:v[1],e:v[2],b:v[3],d:v[4],f:v[5]}}
-function warpImage(it,W,H){const src=it.img,q=(it.quad||globalQuad).map(p=>[p[0]*src.width,p[1]*src.height]);const out=document.createElement('canvas');out.width=W;out.height=H;const c=out.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,W,H);
- // Map each output point back into the selected source quadrilateral using a true projective transform.
- const dst=[[0,0],[W,0],[W,H],[0,H]],inv=homography(dst,q),N=48;
- function map(x,y){return projectPoint(inv,x,y)}
- function tri(s,d){const t=affineFrom3(s,d);if(!t)return;c.save();c.beginPath();c.moveTo(...d[0]);c.lineTo(...d[1]);c.lineTo(...d[2]);c.closePath();c.clip();c.transform(t.a,t.b,t.c,t.d,t.e,t.f);c.drawImage(src,0,0);c.restore()}
- for(let y=0;y<N;y++)for(let x=0;x<N;x++){const x0=x*W/N,y0=y*H/N,x1=(x+1)*W/N,y1=(y+1)*H/N;
- const s00=map(x0,y0),s10=map(x1,y0),s11=map(x1,y1),s01=map(x0,y1);
- const d00=[x0,y0],d10=[x1,y0],d11=[x1,y1],d01=[x0,y1];
- tri([s00,s10,s11],[d00,d10,d11]);tri([s00,s11,s01],[d00,d11,d01])}
- return out}
-function outputCanvas(it){const W=clamp(parseInt($('outW').value)||1600,100,12000),H=clamp(parseInt($('outH').value)||2200,100,12000);return warpImage(it,W,H)}
-function downloadBlob(blob,name){const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
-async function saveItem(it){const c=outputCanvas(it);const mime=$('format').value,q=clamp(parseFloat($('quality').value)||.92,.5,1);const blob=await new Promise(r=>c.toBlob(r,mime,q));downloadBlob(blob,it.name.replace(/\.[^.]+$/,'')+(mime==='image/png'?'.png':'.jpg'))}
-$('exportAll').onclick=async()=>{if(!items.length)return say('먼저 이미지를 불러오세요.');for(let i=0;i<items.length;i++){say(`개별 파일 저장 중 ${i+1}/${items.length}`);await saveItem(items[i]);await new Promise(r=>setTimeout(r,180))}say('개별 이미지 저장 요청을 완료했습니다. 브라우저 다운로드 허용 여부를 확인하세요.')};
-$('makePdf').onclick=async()=>{
+function outSize(it){
+ const q=quadOf(it).map(p=>[p[0]*it.img.width,p[1]*it.img.height]),d=(a,b)=>Math.hypot(q[a][0]-q[b][0],q[a][1]-q[b][1]);
+ let W=Math.max(d(0,1),d(3,2)),H=Math.max(d(0,3),d(1,2));const mode=$('sizeMode').value;
+ if(mode==='custom'){W=parseInt($('outW').value)||1600;H=parseInt($('outH').value)||2200}
+ else if(mode!=='auto'){const long=Math.max(W,H),s=Math.SQRT1_2;[W,H]=mode==='a4p'?[long*s,long]:[long,long*s]}
+ return fitSize([W,H],8000);
+}
+function fitSize([W,H],max){const s=Math.min(1,max/Math.max(W,H));return [Math.max(1,Math.round(W*s)),Math.max(1,Math.round(H*s))]}
+// 지정 영역을 감싸는 부분만 읽고, 출력 픽셀마다 원본 좌표를 계산합니다(이음선 없음).
+function warpImage(it,W,H){
+ const q0=quadOf(it);if(!valid(q0))throw Error('모서리 순서가 꼬였거나 점이 겹칩니다: '+it.name);
+ const im=it.img,q=q0.map(p=>[p[0]*im.width,p[1]*im.height]),xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);
+ const bx=Math.floor(Math.min(...xs)),by=Math.floor(Math.min(...ys)),bw=Math.max(1,Math.ceil(Math.max(...xs))-bx),bh=Math.max(1,Math.ceil(Math.max(...ys))-by);
+ const sc=document.createElement('canvas');sc.width=bw;sc.height=bh;const s=sc.getContext('2d',{willReadFrequently:true});s.fillStyle='#fff';s.fillRect(0,0,bw,bh);s.drawImage(im,-bx,-by);
+ const S=s.getImageData(0,0,bw,bh).data,out=document.createElement('canvas');out.width=W;out.height=H;const c=out.getContext('2d'),D=c.createImageData(W,H),P=D.data;
+ const h=homography([[0,0],[W,0],[W,H],[0,H]],q.map(p=>[p[0]-bx,p[1]-by]));
+ for(let y=0,o=0;y<H;y++)for(let x=0;x<W;x++,o+=4){
+  const u=x+.5,v=y+.5,z=h[6]*u+h[7]*v+1,fx=clamp((h[0]*u+h[1]*v+h[2])/z-.5,0,bw-1),fy=clamp((h[3]*u+h[4]*v+h[5])/z-.5,0,bh-1);
+  const x0=fx|0,y0=fy|0,ax=fx-x0,ay=fy-y0,i=(y0*bw+x0)*4,r=x0<bw-1?4:0,b=y0<bh-1?bw*4:0;
+  for(let n=0;n<3;n++){const t=S[i+n]+(S[i+r+n]-S[i+n])*ax,l=S[i+b+n]+(S[i+b+r+n]-S[i+b+n])*ax;P[o+n]=t+(l-t)*ay}
+  P[o+3]=255;
+ }
+ c.putImageData(D,0,0);return out;
+}
+function outputCanvas(it){return warpImage(it,...outSize(it))}
+function outName(it){return it.name.replace(/\.[^.]+$/,'')+'_보정'+($('format').value==='image/png'?'.png':'.jpg')}
+function toBlob(it){const c=outputCanvas(it),q=clamp(parseFloat($('quality').value)||.92,.5,1);return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('이미지가 너무 커서 저장하지 못했습니다.')),$('format').value,q))}
+function downloadBlob(blob,name){const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+function crc32(a){let c=~0;for(const v of a)c=CRC[(c^v)&255]^(c>>>8);return (~c)>>>0}
+function le(...f){const a=[];for(const [v,n] of f)for(let i=0;i<n;i++)a.push((v>>>(8*i))&255);return new Uint8Array(a)}
+function makeZip(files){ // 무압축 ZIP, UTF-8 파일명
+ const parts=[],dir=[];let off=0;
+ for(const f of files){const n=new TextEncoder().encode(f.name),crc=crc32(f.data),len=f.data.length;
+  const common=[[20,2],[0x800,2],[0,2],[0,2],[0x21,2],[crc,4],[len,4],[len,4],[n.length,2],[0,2]];
+  parts.push(le([0x04034b50,4],...common),n,f.data);
+  dir.push(le([0x02014b50,4],[20,2],...common,[0,2],[0,2],[0,2],[0,4],[off,4]),n);off+=30+n.length+len}
+ const size=dir.reduce((s,a)=>s+a.length,0);
+ return new Blob([...parts,...dir,le([0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[size,4],[off,4],[0,2])],{type:'application/zip'});
+}
+$('exportAll').onclick=async()=>{if(!items.length)return say('먼저 이미지를 불러오세요.');
+ const btn=$('exportAll');btn.disabled=true;
+ try{if(!hasStandard){setStandard();refresh()}const files=[],used=new Set();
+  for(let i=0;i<items.length;i++){say(`보정 중 ${i+1}/${items.length}`);await new Promise(r=>setTimeout(r,20));
+   let name=outName(items[i]);for(let k=2;used.has(name);k++)name=outName(items[i]).replace(/(\.\w+)$/,`_${k}$1`);used.add(name);
+   files.push({name,data:new Uint8Array(await (await toBlob(items[i])).arrayBuffer())});items[i].saved=true}
+  downloadBlob(makeZip(files),'보정결과.zip');renderThumbs();say(`${files.length}장을 보정결과.zip으로 저장 요청했습니다.`)}
+ catch(e){say(e.message)}finally{btn.disabled=false}};
+$('makePdf').onclick=async()=>{try{
  if(!items.length)return say('먼저 이미지를 불러오세요.');
  const portrait=$('orientation').value==='portrait',mmW=portrait?210:297,mmH=portrait?297:210,margin=clamp(+$('margin').value||0,0,30),gap=clamp(+$('gap').value||0,0,30);
- const pxPerMm=4, pageW=Math.round(mmW*pxPerMm),pageH=Math.round(mmH*pxPerMm),usableW=Math.round((mmW-2*margin)*pxPerMm),usableH=Math.round((mmH-2*margin)*pxPerMm),g=Math.round(gap*pxPerMm);
+ const pxPerMm=8, pageW=Math.round(mmW*pxPerMm),pageH=Math.round(mmH*pxPerMm),usableW=Math.round((mmW-2*margin)*pxPerMm),usableH=Math.round((mmH-2*margin)*pxPerMm),g=Math.round(gap*pxPerMm);
  let pages=[],page=document.createElement('canvas'),pc;
  function newPage(){page=document.createElement('canvas');page.width=pageW;page.height=pageH;pc=page.getContext('2d');pc.fillStyle='#fff';pc.fillRect(0,0,pageW,pageH);pages.push(page);return margin*pxPerMm}
  let y=newPage();
  for(let i=0;i<items.length;i++){
-  say(`A4 페이지 구성 중 ${i+1}/${items.length}`);
+  say(`A4 페이지 구성 중 ${i+1}/${items.length}`);await new Promise(r=>setTimeout(r,20));
   const src=outputCanvas(items[i]),dw=usableW,dh=Math.round(src.height*dw/src.width);
   if(y>margin*pxPerMm)y+=g;
   let sy=0;
@@ -167,12 +236,13 @@ $('makePdf').onclick=async()=>{
    if(sy<dh)y=newPage();
   }
  }
- const win=window.open('','_blank');if(!win){say('팝업이 차단되었습니다. 이 사이트의 팝업을 허용하고 다시 실행하세요.');return}
- win.document.write('<!doctype html><html><head><title>A4 연결 출력</title><style>@page{size:'+ (portrait?'A4 portrait':'A4 landscape') +';margin:0}*{box-sizing:border-box}body{margin:0}.p{width:'+mmW+'mm;height:'+mmH+'mm;page-break-after:always;break-after:page;overflow:hidden}.p:last-child{page-break-after:auto;break-after:auto}img{display:block;width:100%;height:100%}</style></head><body>');
- for(const p of pages){const url=p.toDataURL('image/jpeg',.94);win.document.write('<div class="p"><img src="'+url+'"></div>')}
- win.document.write('<script>window.onload=()=>setTimeout(()=>window.print(),500)<\/script></body></html>');win.document.close();
+ $('printFrame')?.remove();
+ const f=document.createElement('iframe');f.id='printFrame';f.style.cssText='position:fixed;width:0;height:0;border:0';
+ f.onload=()=>setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print()},300);
+ f.srcdoc='<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 '+(portrait?'portrait':'landscape')+';margin:0}body{margin:0}.p{width:'+mmW+'mm;height:'+(mmH-.3)+'mm;break-after:page;overflow:hidden}.p:last-child{break-after:auto}img{display:block;width:'+mmW+'mm;height:'+mmH+'mm}</style></head><body>'+pages.map(p=>'<div class="p"><img src="'+p.toDataURL('image/jpeg',.94)+'"></div>').join('')+'</body></html>';
+ document.body.append(f);
  say(`${pages.length}페이지 구성 완료. 인쇄 창에서 PDF로 저장을 선택하세요.`);
-};
+}catch(e){say(e.message)}};
 draw();
 </script>
 </body></html>
