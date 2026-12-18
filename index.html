@@ -15,6 +15,7 @@
 <meta name="apple-mobile-web-app-title" content="stack editor">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="./vendor/pdf.min.js"></script>
+<script src="./vendor/jszip.min.js"></script>
 <style>
   :root {
     --bg: #12141a;
@@ -161,6 +162,14 @@
   button.primary:hover {
     filter: brightness(1.1);
   }
+
+  button.toggle-on {
+    border-color: rgba(25, 224, 255, 0.6);
+    color: var(--accent2);
+    background: rgba(0, 168, 255, 0.14);
+  }
+
+  #exportSection.hidden { display: none; }
 
   button.danger {
     color: var(--danger);
@@ -473,6 +482,13 @@
     gap: 8px;
   }
 
+  @media (max-width: 640px) {
+    .transport { padding: 0 6px; gap: 4px; }
+    .transport-group { gap: 4px; }
+    .transport button { padding: 4px 7px; font-size: 11px; }
+    .status-pill { padding: 3px 7px; font-size: 11px; }
+  }
+
   .status-pill {
     font-size: 12px;
     color: var(--muted);
@@ -753,6 +769,57 @@
     }
   }
 
+  /* 세로모드: 화면 전체를 고정 레이아웃으로 쓰고, 남는 공간은 모두 디스플레이/결과창이 차지 */
+  @media (orientation: portrait) {
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+    .app {
+      height: 100vh;
+      height: 100dvh;
+      min-height: 0;
+      overflow: hidden;
+    }
+    header {
+      position: relative;
+      flex: 0 0 auto;
+    }
+    .workspace {
+      flex: 1 1 auto;
+      min-height: 0;
+      height: auto;
+      overflow: hidden;
+    }
+    .stage {
+      position: relative;
+      top: auto;
+      flex: 1 1 0;
+      min-height: 0;
+      max-height: none;
+      box-shadow: none;
+    }
+    .canvas-grid {
+      flex: 1 1 0;
+      min-height: 0;
+      max-height: none;
+      padding: 4px;
+      gap: 4px;
+    }
+    .canvas-wrap {
+      min-height: 0;
+      max-height: none;
+    }
+    .sidebar-right {
+      flex: 0 1 auto;
+      min-height: 0;
+      max-height: 42dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
   #toast {
     position: fixed;
     left: 50%;
@@ -781,11 +848,12 @@
       <h1>stack editor</h1>
     </div>
     <div class="hdr-actions">
-      <input type="file" id="fileInput" multiple hidden accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.ico,.avif,.tiff,.tif,.heic,.heif,.pdf,application/pdf">
-      <input type="file" id="folderInput" webkitdirectory directory multiple hidden accept="image/*,.pdf">
-      <button id="btnOpenFiles" title="이미지 또는 PDF 파일 열기">파일</button>
+      <input type="file" id="fileInput" multiple hidden accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.ico,.avif,.tiff,.tif,.heic,.heif,.pdf,.zip,application/pdf,application/zip,application/x-zip-compressed">
+      <input type="file" id="folderInput" webkitdirectory directory multiple hidden accept="image/*,.pdf,.zip">
+      <button id="btnOpenFiles" title="이미지 · PDF · ZIP 파일 열기">파일</button>
       <button id="btnOpenFolder" title="폴더 내 이미지/PDF 일괄 열기">폴더</button>
-      <button id="btnUndo" title="실행 취소 (Ctrl+Z)">취소</button>
+      <button id="btnExportBox" title="출력박스 표시/숨김">출력박스</button>
+      <button id="btnReset" title="영역과 모든 노브 설정을 기본값으로 초기화">초기화</button>
       <button id="btnExportHeader" class="primary" title="선택된 형식으로 출력 (PNG / PDF / ICO)">출력</button>
     </div>
   </header>
@@ -796,7 +864,7 @@
     <main class="stage">
       <div class="drop-overlay" id="dropOverlay">
         <div>파일을 놓아 스택에 추가</div>
-        <div style="font-size:12px;color:#b8e7ff;font-weight:500;">PNG, JPG, WEBP, GIF, BMP, SVG, ICO, PDF 지원</div>
+        <div style="font-size:12px;color:#b8e7ff;font-weight:500;">PNG, JPG, WEBP, GIF, BMP, SVG, ICO, PDF, ZIP 지원</div>
       </div>
 
       <div class="canvas-grid">
@@ -828,6 +896,7 @@
         <div class="transport-group">
           <button id="btnPrev">← 이전 사진</button>
           <button id="btnNext">다음 사진 →</button>
+          <button id="btnUndo" title="실행 취소 (Ctrl+Z)">취소</button>
         </div>
         <div class="status-pill" id="statusPill">0 / 0</div>
         <div class="transport-group">
@@ -864,7 +933,7 @@
         <div class="knob-grid" id="toneKnobs"></div>
       </section>
 
-      <section class="ctrl-section">
+      <section class="ctrl-section" id="exportSection">
         <div class="knob-grid" id="exportKnobs"></div>
       </section>
     </aside>
@@ -893,14 +962,13 @@
     sharpness: 0,
     threshold: 140,
     rotation: 0,
-    outSize: 'auto', // 'auto' | 'a4p' | 'a4l' | 'custom'
-    outWidth: 1600,
-    outHeight: 2260,
+    outSize: 'orig', // 'orig' | 'a4p' | 'a4l' | 'stitch'
     outFormat: 'PNG', // 'PNG' | 'PDF' | 'ICO'
-    pdfOrient: 'portrait', // 'portrait' | 'landscape'
-    pdfMargin: 10, // mm
-    icoSize: 256 // 32 | 64 | 128 | 256
+    pdfMargin: 10, // mm (0~10)
+    imgGap: 2, // mm (0~10) — 이어붙이기 이미지 간격
+    showExport: true
   };
+  const ICO_SIZE = 256; // ICO 출력은 256px 고정
 
   let settings = loadSettings();
   let items = []; // { id, name, createdAt, img, w, h, quad: [{x,y}x4], srcCanvas }
@@ -932,7 +1000,12 @@
   function loadSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      return { ...DEFAULT_SETTINGS, ...saved };
+      const st = { ...DEFAULT_SETTINGS, ...saved };
+      if (!['orig', 'a4p', 'a4l', 'stitch'].includes(st.outSize)) st.outSize = 'orig';
+      if (!['PNG', 'PDF', 'ICO'].includes(st.outFormat)) st.outFormat = 'PNG';
+      st.pdfMargin = Math.max(0, Math.min(10, Number(st.pdfMargin) || 0));
+      st.imgGap = Math.max(0, Math.min(10, Number(st.imgGap) || 0));
+      return st;
     } catch {
       return { ...DEFAULT_SETTINGS };
     }
@@ -1369,7 +1442,7 @@
       onAction: cyclePreset
     });
 
-    // Export / Output Knobs (ONLY PNG, PDF, ICO)
+    // Export / Output Knobs: 형식 / 출력 크기 / PDF 여백 / 이미지 간격
     const eParent = $('exportKnobs');
     createKnob({
       parent: eParent,
@@ -1388,54 +1461,33 @@
       parent: eParent,
       label: '출력 크기',
       type: 'option',
-      defaultValue: 'auto',
+      defaultValue: 'orig',
       options: [
-        { value: 'auto', text: '자동' },
+        { value: 'orig', text: '원본' },
         { value: 'a4p', text: 'A4세로' },
         { value: 'a4l', text: 'A4가로' },
-        { value: 'custom', text: '직접' }
+        { value: 'stitch', text: '이어붙이기' }
       ],
       getValue: () => settings.outSize,
       setValue: v => { settings.outSize = v; saveSettings(); scheduleProcess(); }
     });
     createKnob({
       parent: eParent,
-      label: 'ICO 크기',
-      type: 'option',
-      defaultValue: 256,
-      options: [
-        { value: 32, text: '32px' },
-        { value: 64, text: '64px' },
-        { value: 128, text: '128px' },
-        { value: 256, text: '256px' }
-      ],
-      getValue: () => settings.icoSize,
-      setValue: v => { settings.icoSize = v; saveSettings(); }
-    });
-    createKnob({
-      parent: eParent,
-      label: '너비',
-      type: 'range',
-      min: 400, max: 3500, step: 100, defaultValue: 1600,
-      getValue: () => settings.outWidth,
-      setValue: v => { settings.outWidth = v; saveSettings(); if (settings.outSize === 'custom') scheduleProcess(); }
-    });
-    createKnob({
-      parent: eParent,
-      label: '높이',
-      type: 'range',
-      min: 400, max: 3500, step: 100, defaultValue: 2260,
-      getValue: () => settings.outHeight,
-      setValue: v => { settings.outHeight = v; saveSettings(); if (settings.outSize === 'custom') scheduleProcess(); }
-    });
-    createKnob({
-      parent: eParent,
       label: 'PDF 여백',
       type: 'range',
-      min: 0, max: 30, step: 2, defaultValue: 10,
+      min: 0, max: 10, step: 1, defaultValue: 10,
       formatValue: v => `${v}mm`,
       getValue: () => settings.pdfMargin,
       setValue: v => { settings.pdfMargin = v; saveSettings(); }
+    });
+    createKnob({
+      parent: eParent,
+      label: '이미지 간격',
+      type: 'range',
+      min: 0, max: 10, step: 1, defaultValue: 2,
+      formatValue: v => `${v}mm`,
+      getValue: () => settings.imgGap,
+      setValue: v => { settings.imgGap = v; saveSettings(); }
     });
   }
 
@@ -1506,9 +1558,64 @@
   }
 
   // File Import (Images + PDF)
+  // ZIP 안의 이미지/PDF를 File 객체로 풀어냄
+  const IMG_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|ico|avif|tiff?|heic|heif)$/i;
+  const MIME_BY_EXT = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+    bmp: 'image/bmp', svg: 'image/svg+xml', ico: 'image/x-icon', avif: 'image/avif',
+    tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf'
+  };
+
+  async function extractZip(file) {
+    if (!window.JSZip) {
+      toast('ZIP 라이브러리를 불러오지 못했습니다');
+      return [];
+    }
+    const zip = await JSZip.loadAsync(file);
+    const entries = [];
+    zip.forEach((path, entry) => {
+      if (entry.dir) return;
+      const base = path.split('/').pop();
+      if (!base || base.startsWith('.') || path.startsWith('__MACOSX/') || path.includes('/__MACOSX/')) return;
+      if (!IMG_EXT_RE.test(base) && !/\.pdf$/i.test(base)) return;
+      entries.push({ path, base, entry });
+    });
+    entries.sort((a, b) => a.path.localeCompare(b.path, 'ko', { numeric: true }));
+    const out = [];
+    for (const { base, entry } of entries) {
+      const ext = base.split('.').pop().toLowerCase();
+      const data = await entry.async('blob');
+      const t = entry.date ? entry.date.getTime() : Date.now();
+      out.push(new File([data], base, { type: MIME_BY_EXT[ext] || data.type, lastModified: t }));
+    }
+    return out;
+  }
+
   async function handleFiles(fileList) {
-    const files = Array.from(fileList || []);
+    let files = Array.from(fileList || []).filter(f => !f.name.startsWith('.'));
     if (!files.length) return;
+
+    // ZIP 확장
+    if (files.some(f => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed')) {
+      const expanded = [];
+      for (const f of files) {
+        if (/\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed') {
+          try {
+            toast(`ZIP 읽는 중: ${f.name}`);
+            const inner = await extractZip(f);
+            if (!inner.length) toast(`ZIP 안에 이미지/PDF가 없습니다: ${f.name}`);
+            expanded.push(...inner);
+          } catch (err) {
+            console.error(err);
+            toast(`ZIP 읽기 실패: ${f.name} (손상되었거나 암호가 걸린 파일)`);
+          }
+        } else {
+          expanded.push(f);
+        }
+      }
+      files = expanded;
+      if (!files.length) return;
+    }
 
     let added = 0;
     for (const file of files) {
@@ -1800,10 +1907,8 @@
       outW = 1654; outH = 2339;
     } else if (settings.outSize === 'a4l') {
       outW = 2339; outH = 1654;
-    } else if (settings.outSize === 'custom') {
-      outW = settings.outWidth;
-      outH = settings.outHeight;
     }
+    // 'orig' / 'stitch': 보정 영역의 원래 크기 사용
 
     if (!forExport) {
       const maxDim = 900;
@@ -1995,7 +2100,7 @@
   }
 
   async function exportICO(it) {
-    const size = settings.icoSize || 256;
+    const size = ICO_SIZE;
     const out = computeOutputCanvas(it, true);
     const iconCanvas = document.createElement('canvas');
     iconCanvas.width = size;
@@ -2030,83 +2135,119 @@
     toast(`ICO (${size}×${size}) 저장 완료`);
   }
 
-  async function exportPDF(itemList) {
-    // Minimal valid multi-page PDF builder embedding JPEG streams
-    const isLandscape = settings.outSize === 'a4l';
-    const pageW = isLandscape ? 841.89 : 595.28; // A4 pt
-    const pageH = isLandscape ? 595.28 : 841.89;
-    const marginPt = (settings.pdfMargin || 10) * 2.83465;
+  // ---- Page layout (units: pt, origin top-left) ----
+  const A4_W = 595.28, A4_H = 841.89;
+  const MM = 72 / 25.4;
 
+  // 이어붙이기: A4 너비에 맞춰 이미지를 세로로 연결, 페이지를 넘으면 다음 페이지로
+  function layoutStitch(images) {
+    const m = settings.pdfMargin * MM;
+    const gap = settings.imgGap * MM;
+    const contentW = A4_W - m * 2;
+    const contentH = A4_H - m * 2;
     const pages = [];
-    for (const it of itemList) {
-      const out = computeOutputCanvas(it, true);
-      const dataUrl = out.toDataURL('image/jpeg', 0.92);
+    let page = null;
+    let y = 0;
+    images.forEach((img, idx) => {
+      let sc = contentW / img.w;
+      let w = contentW;
+      let h = img.h * sc;
+      if (h > contentH) { // 한 장이 페이지보다 길면 페이지 높이에 맞춤
+        sc = contentH / img.h;
+        w = img.w * sc;
+        h = contentH;
+      }
+      if (!page || y + h > contentH + 0.01) {
+        page = { pw: A4_W, ph: A4_H, placements: [] };
+        pages.push(page);
+        y = 0;
+      }
+      page.placements.push({ img: idx, x: m + (contentW - w) / 2, y: m + y, w, h });
+      y += h + gap;
+    });
+    return pages;
+  }
+
+  // 원본 / A4세로 / A4가로: 사진 1장 = 1페이지
+  function layoutPerPage(images) {
+    const m = settings.pdfMargin * MM;
+    return images.map((img, idx) => {
+      let landscape;
+      if (settings.outSize === 'a4l') landscape = true;
+      else if (settings.outSize === 'a4p') landscape = false;
+      else landscape = img.w > img.h;
+      const pw = landscape ? A4_H : A4_W;
+      const ph = landscape ? A4_W : A4_H;
+      const availW = Math.max(10, pw - m * 2);
+      const availH = Math.max(10, ph - m * 2);
+      const sc = Math.min(availW / img.w, availH / img.h);
+      const w = img.w * sc, h = img.h * sc;
+      return { pw, ph, placements: [{ img: idx, x: (pw - w) / 2, y: (ph - h) / 2, w, h }] };
+    });
+  }
+
+  function layoutPages(images) {
+    return settings.outSize === 'stitch' ? layoutStitch(images) : layoutPerPage(images);
+  }
+
+  function itemCanvases(itemList) {
+    return itemList.map(it => {
+      const c = computeOutputCanvas(it, true);
+      return { canvas: c, w: c.width, h: c.height, name: it.name };
+    });
+  }
+
+  async function exportPDF(itemList) {
+    const images = itemCanvases(itemList);
+    for (const im of images) {
+      const dataUrl = im.canvas.toDataURL('image/jpeg', 0.92);
       const bin = atob(dataUrl.split(',')[1]);
-      const jpegBytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) jpegBytes[i] = bin.charCodeAt(i);
-      pages.push({ w: out.width, h: out.height, bytes: jpegBytes });
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      im.bytes = bytes;
     }
+    const pages = layoutPages(images);
 
     const enc = new TextEncoder();
     const chunks = [];
     const offsets = [0];
     let pos = 0;
-
-    function pushStr(s) {
-      const b = enc.encode(s);
-      chunks.push(b);
-      pos += b.length;
-    }
-    function pushBytes(b) {
-      chunks.push(b);
-      pos += b.length;
-    }
-    function startObj(id) {
-      offsets[id] = pos;
-      pushStr(`${id} 0 obj\n`);
-    }
+    function pushStr(str) { const b = enc.encode(str); chunks.push(b); pos += b.length; }
+    function pushBytes(b) { chunks.push(b); pos += b.length; }
+    function startObj(id) { offsets[id] = pos; pushStr(`${id} 0 obj\n`); }
 
     pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
 
-    // Catalog (1), Pages (2)
-    const pageObjIds = [];
+    // ids: 1 catalog, 2 pages, images, then (page, content) pairs
     let nextId = 3;
+    const imgIds = images.map(() => nextId++);
+    const pageIds = pages.map(() => ({ pId: nextId++, cId: nextId++ }));
 
     startObj(1);
     pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    startObj(2);
+    pushStr(`<< /Type /Pages /Kids [${pageIds.map(o => `${o.pId} 0 R`).join(' ')}] /Count ${pages.length} >>\nendobj\n`);
 
-    const pageEntries = pages.map(() => {
-      const pId = nextId++;
-      const cId = nextId++;
-      const iId = nextId++;
-      pageObjIds.push(pId);
-      return { pId, cId, iId };
+    images.forEach((im, i) => {
+      startObj(imgIds[i]);
+      pushStr(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`);
+      pushBytes(im.bytes);
+      pushStr('\nendstream\nendobj\n');
     });
 
-    startObj(2);
-    pushStr(`<< /Type /Pages /Kids [${pageObjIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>\nendobj\n`);
-
-    pages.forEach((pg, idx) => {
-      const { pId, cId, iId } = pageEntries[idx];
-      const availW = Math.max(10, pageW - marginPt * 2);
-      const availH = Math.max(10, pageH - marginPt * 2);
-      const scale = Math.min(availW / pg.w, availH / pg.h);
-      const drawW = pg.w * scale;
-      const drawH = pg.h * scale;
-      const dx = (pageW - drawW) / 2;
-      const dy = (pageH - drawH) / 2;
-
+    pages.forEach((pg, pi) => {
+      const { pId, cId } = pageIds[pi];
+      const used = [...new Set(pg.placements.map(pl => pl.img))];
+      const xo = used.map(i => `/Im${i} ${imgIds[i]} 0 R`).join(' ');
+      let content = '';
+      pg.placements.forEach(pl => {
+        const yb = pg.ph - pl.y - pl.h; // PDF origin is bottom-left
+        content += `q\n${pl.w.toFixed(2)} 0 0 ${pl.h.toFixed(2)} ${pl.x.toFixed(2)} ${yb.toFixed(2)} cm\n/Im${pl.img} Do\nQ\n`;
+      });
       startObj(pId);
-      pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Resources << /XObject << /Im0 ${iId} 0 R >> >> /Contents ${cId} 0 R >>\nendobj\n`);
-
-      const content = `q\n${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${dx.toFixed(2)} ${dy.toFixed(2)} cm\n/Im0 Do\nQ\n`;
+      pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pg.pw.toFixed(2)} ${pg.ph.toFixed(2)}] /Resources << /XObject << ${xo} >> >> /Contents ${cId} 0 R >>\nendobj\n`);
       startObj(cId);
       pushStr(`<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);
-
-      startObj(iId);
-      pushStr(`<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.bytes.length} >>\nstream\n`);
-      pushBytes(pg.bytes);
-      pushStr('\nendstream\nendobj\n');
     });
 
     const xrefPos = pos;
@@ -2117,9 +2258,31 @@
     }
     pushStr(`trailer\n<< /Size ${nextId} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
 
-    const pdfBlob = new Blob(chunks, { type: 'application/pdf' });
-    downloadBlob(pdfBlob, `stack_editor_${pages.length}p.pdf`);
+    downloadBlob(new Blob(chunks, { type: 'application/pdf' }), `stack_editor_${pages.length}p.pdf`);
     toast(`PDF (${pages.length}페이지) 저장 완료`);
+  }
+
+  // PNG 이어붙이기: A4(200dpi, 1654×2339) 페이지별 PNG로 저장
+  async function exportStitchPNG(itemList) {
+    const images = itemCanvases(itemList);
+    const pages = layoutStitch(images);
+    const PW = 1654, PH = 2339;
+    const k = PW / A4_W;
+    for (let pi = 0; pi < pages.length; pi++) {
+      const c = document.createElement('canvas');
+      c.width = PW; c.height = PH;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, PW, PH);
+      ctx.imageSmoothingQuality = 'high';
+      pages[pi].placements.forEach(pl => {
+        ctx.drawImage(images[pl.img].canvas, pl.x * k, pl.y * k, pl.w * k, pl.h * k);
+      });
+      const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+      if (blob) downloadBlob(blob, `stack_editor_p${pi + 1}.png`);
+      await new Promise(r => setTimeout(r, 350));
+    }
+    toast(`PNG ${pages.length}페이지 저장 완료`);
   }
 
   async function triggerExport() {
@@ -2132,6 +2295,8 @@
       await exportPDF(items);
     } else if (fmt === 'ICO') {
       await exportICO(currentItem());
+    } else if (settings.outSize === 'stitch') {
+      await exportStitchPNG(items);
     } else {
       await exportPNG(currentItem());
     }
@@ -2139,10 +2304,56 @@
 
   // Event Wiring
   $('btnOpenFiles').addEventListener('click', () => $('fileInput').click());
-  $('btnOpenFolder').addEventListener('click', () => $('folderInput').click());
+  $('btnOpenFolder').addEventListener('click', async () => {
+    if (window.showDirectoryPicker) {
+      try {
+        const dir = await window.showDirectoryPicker();
+        toast('폴더 읽는 중...');
+        const files = [];
+        await collectDirHandle(dir, files);
+        if (!files.length) { toast('폴더에 이미지/PDF/ZIP이 없습니다'); return; }
+        handleFiles(files);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.error(err); // fall through to <input webkitdirectory>
+      }
+    }
+    $('folderInput').click();
+  });
   $('fileInput').addEventListener('change', e => handleFiles(e.target.files));
   $('folderInput').addEventListener('change', e => handleFiles(e.target.files));
   $('btnUndo').addEventListener('click', undo);
+
+  function applyExportBoxVisibility() {
+    $('exportSection').classList.toggle('hidden', !settings.showExport);
+    $('btnExportBox').classList.toggle('toggle-on', !!settings.showExport);
+    requestAnimationFrame(() => { drawPreview(); scheduleProcess(); });
+  }
+  $('btnExportBox').addEventListener('click', () => {
+    settings.showExport = !settings.showExport;
+    saveSettings();
+    applyExportBoxVisibility();
+  });
+
+  $('btnReset').addEventListener('click', () => {
+    if (!confirm('현재 사진의 영역과 모든 노브 설정을 기본값으로 초기화할까요?')) return;
+    const keep = { sortMode: settings.sortMode, showExport: settings.showExport };
+    settings = { ...DEFAULT_SETTINGS, ...keep };
+    presetIdx = 0;
+    saveSettings();
+    const it = currentItem();
+    if (it) {
+      pushUndo();
+      it.quad = defaultQuad(it.w, it.h);
+    }
+    fourPointMode = false;
+    $('quadHint').textContent = '꼭짓점을 드래그하세요';
+    refreshAllKnobs();
+    drawPreview();
+    scheduleProcess();
+    toast('초기화되었습니다');
+  });
   $('btnExportHeader').addEventListener('click', triggerExport);
   $('btnSaveCurrent').addEventListener('click', triggerExport);
 
@@ -2170,6 +2381,39 @@
     if (comparing) { comparing = false; scheduleProcess(); }
   });
 
+  // 폴더 읽기 헬퍼 (하위 폴더 포함)
+  const READABLE_RE = /\.(png|jpe?g|webp|gif|bmp|svg|ico|avif|tiff?|heic|heif|pdf|zip)$/i;
+  function isReadableName(name) {
+    return !!name && !name.startsWith('.') && READABLE_RE.test(name);
+  }
+
+  async function collectDirHandle(dirHandle, out) {
+    for await (const [name, handle] of dirHandle.entries()) {
+      if (name.startsWith('.') || name === '__MACOSX') continue;
+      if (handle.kind === 'directory') {
+        await collectDirHandle(handle, out);
+      } else if (isReadableName(name)) {
+        out.push(await handle.getFile());
+      }
+    }
+  }
+
+  async function collectEntry(entry, out) {
+    if (!entry || entry.name.startsWith('.') || entry.name === '__MACOSX') return;
+    if (entry.isFile) {
+      if (!isReadableName(entry.name)) return;
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      out.push(file);
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      while (true) {
+        const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        if (!batch.length) break;
+        for (const child of batch) await collectEntry(child, out);
+      }
+    }
+  }
+
   // Drag & drop
   const appEl = $('app');
   const dropOverlay = $('dropOverlay');
@@ -2188,7 +2432,33 @@
     e.preventDefault();
     dragDepth = 0;
     dropOverlay.classList.remove('show');
-    if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    // 드롭된 폴더(하위 폴더 포함) 지원: 이벤트 중에 엔트리를 먼저 확보해야 함
+    const entries = [];
+    if (dt.items && dt.items.length && dt.items[0].webkitGetAsEntry) {
+      for (const item of dt.items) {
+        if (item.kind !== 'file') continue;
+        const en = item.webkitGetAsEntry();
+        if (en) entries.push(en);
+      }
+    }
+    if (entries.some(en => en.isDirectory)) {
+      (async () => {
+        try {
+          toast('폴더 읽는 중...');
+          const files = [];
+          for (const en of entries) await collectEntry(en, files);
+          if (!files.length) { toast('폴더에 이미지/PDF/ZIP이 없습니다'); return; }
+          handleFiles(files);
+        } catch (err) {
+          console.error(err);
+          toast('폴더 읽기 실패');
+        }
+      })();
+    } else if (dt.files && dt.files.length) {
+      handleFiles(dt.files);
+    }
   });
 
   // Keyboard shortcuts
@@ -2260,6 +2530,7 @@
   }
 
   // Init
+  applyExportBoxVisibility();
   placeResultCard();
   buildKnobs();
   renderStackList();
