@@ -169,7 +169,25 @@
     background: rgba(0, 168, 255, 0.14);
   }
 
-  #exportSection.hidden { display: none; }
+  /* 출력박스: 상단 '출력박스' 버튼 아래에 뜨는 노브 패널 */
+  .export-pop {
+    position: fixed;
+    top: calc(52px + env(safe-area-inset-top, 0px) + 6px);
+    right: max(8px, env(safe-area-inset-right, 0px));
+    width: min(360px, calc(100vw - 16px));
+    z-index: 300;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  .export-pop.hidden { display: none; }
+  .export-pop .knob-grid {
+    --knob-size: clamp(34px, 9vw, 42px);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
 
   button.danger {
     color: var(--danger);
@@ -848,8 +866,8 @@
       <h1>stack editor</h1>
     </div>
     <div class="hdr-actions">
-      <input type="file" id="fileInput" multiple hidden accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.ico,.avif,.tiff,.tif,.heic,.heif,.pdf,.zip,application/pdf,application/zip,application/x-zip-compressed">
-      <input type="file" id="folderInput" webkitdirectory directory multiple hidden accept="image/*,.pdf,.zip">
+      <input type="file" id="fileInput" multiple hidden accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.ico,.avif,.tiff,.tif,.heic,.heif,.pdf,.zip,application/pdf,application/zip,application/x-zip-compressed,application/x-zip,application/octet-stream">
+      <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
       <button id="btnOpenFiles" title="이미지 · PDF · ZIP 파일 열기">파일</button>
       <button id="btnOpenFolder" title="폴더 내 이미지/PDF 일괄 열기">폴더</button>
       <button id="btnExportBox" title="출력박스 표시/숨김">출력박스</button>
@@ -857,6 +875,11 @@
       <button id="btnExportHeader" class="primary" title="선택된 형식으로 출력 (PNG / PDF / ICO)">출력</button>
     </div>
   </header>
+
+  <!-- 출력박스: 형식 / 출력 크기 / PDF 여백 / 이미지 간격 노브 -->
+  <div class="export-pop hidden" id="exportSection">
+    <div class="knob-grid" id="exportKnobs"></div>
+  </div>
 
   <!-- Main Workspace -->
   <div class="workspace">
@@ -933,9 +956,6 @@
         <div class="knob-grid" id="toneKnobs"></div>
       </section>
 
-      <section class="ctrl-section" id="exportSection">
-        <div class="knob-grid" id="exportKnobs"></div>
-      </section>
     </aside>
   </div>
 </div>
@@ -966,7 +986,7 @@
     outFormat: 'PNG', // 'PNG' | 'PDF' | 'ICO'
     pdfMargin: 10, // mm (0~10)
     imgGap: 2, // mm (0~10) — 이어붙이기 이미지 간격
-    showExport: true
+    showExport: false
   };
   const ICO_SIZE = 256; // ICO 출력은 256px 고정
 
@@ -1566,27 +1586,58 @@
     tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf'
   };
 
-  async function extractZip(file) {
+  const isZipFile = f => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed' || f.type === 'application/x-zip';
+
+  // ZIP 내부 파일명 디코딩: UTF-8 플래그가 없는 옛 ZIP(한글 윈도우 CP949)도 정상 표시
+  function decodeZipName(bytes) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) {}
+    try { return new TextDecoder('euc-kr').decode(bytes); } catch (e) {}
+    return Array.from(bytes, b => String.fromCharCode(b)).join('');
+  }
+
+  // ZIP 안의 이미지/PDF(중첩 ZIP 포함)를 File 객체로 풀어냄
+  async function extractZip(file, depth = 0) {
     if (!window.JSZip) {
       toast('ZIP 라이브러리를 불러오지 못했습니다');
       return [];
     }
-    const zip = await JSZip.loadAsync(file);
+    const zip = await JSZip.loadAsync(file, { decodeFileName: decodeZipName });
     const entries = [];
     zip.forEach((path, entry) => {
       if (entry.dir) return;
       const base = path.split('/').pop();
       if (!base || base.startsWith('.') || path.startsWith('__MACOSX/') || path.includes('/__MACOSX/')) return;
-      if (!IMG_EXT_RE.test(base) && !/\.pdf$/i.test(base)) return;
-      entries.push({ path, base, entry });
+      const isZip = /\.zip$/i.test(base);
+      if (!IMG_EXT_RE.test(base) && !/\.pdf$/i.test(base) && !(isZip && depth < 3)) return;
+      entries.push({ path, base, entry, isZip });
     });
     entries.sort((a, b) => a.path.localeCompare(b.path, 'ko', { numeric: true }));
+
+    // 폴더가 달라도 파일명이 같으면 상위 폴더명을 붙여 구분
+    const nameCount = {};
+    entries.forEach(e => { nameCount[e.base] = (nameCount[e.base] || 0) + 1; });
+
     const out = [];
-    for (const { base, entry } of entries) {
+    for (const { path, base, entry, isZip } of entries) {
       const ext = base.split('.').pop().toLowerCase();
       const data = await entry.async('blob');
       const t = entry.date ? entry.date.getTime() : Date.now();
-      out.push(new File([data], base, { type: MIME_BY_EXT[ext] || data.type, lastModified: t }));
+      if (isZip) {
+        try {
+          const innerFile = new File([data], base, { type: 'application/zip', lastModified: t });
+          out.push(...await extractZip(innerFile, depth + 1));
+        } catch (err) {
+          console.error(err);
+          toast(`중첩 ZIP 읽기 실패: ${base}`);
+        }
+        continue;
+      }
+      let name = base;
+      if (nameCount[base] > 1) {
+        const parts = path.split('/');
+        if (parts.length > 1) name = `${parts[parts.length - 2]}_${base}`;
+      }
+      out.push(new File([data], name, { type: MIME_BY_EXT[ext] || data.type, lastModified: t }));
     }
     return out;
   }
@@ -1595,11 +1646,11 @@
     let files = Array.from(fileList || []).filter(f => !f.name.startsWith('.'));
     if (!files.length) return;
 
-    // ZIP 확장
-    if (files.some(f => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed')) {
+    // ZIP 확장 (파일 / 폴더 안의 ZIP 모두)
+    if (files.some(isZipFile)) {
       const expanded = [];
       for (const f of files) {
-        if (/\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed') {
+        if (isZipFile(f)) {
           try {
             toast(`ZIP 읽는 중: ${f.name}`);
             const inner = await extractZip(f);
@@ -2321,24 +2372,44 @@
     }
     $('folderInput').click();
   });
-  $('fileInput').addEventListener('change', e => handleFiles(e.target.files));
-  $('folderInput').addEventListener('change', e => handleFiles(e.target.files));
+  $('fileInput').addEventListener('change', e => { const fl = Array.from(e.target.files || []); e.target.value = ''; handleFiles(fl); });
+  $('folderInput').addEventListener('change', e => {
+    // 폴더 선택: 하위 폴더 파일 중 읽을 수 있는 것만 (이미지/PDF/ZIP)
+    const fl = Array.from(e.target.files || []).filter(f => {
+      const rel = f.webkitRelativePath || f.name;
+      return !/(^|\/)(\.|__MACOSX)/.test(rel) && isReadableName(f.name);
+    });
+    e.target.value = '';
+    if (!fl.length) { toast('폴더에 이미지/PDF/ZIP이 없습니다'); return; }
+    handleFiles(fl);
+  });
   $('btnUndo').addEventListener('click', undo);
 
+  let exportOpen = false;
   function applyExportBoxVisibility() {
-    $('exportSection').classList.toggle('hidden', !settings.showExport);
-    $('btnExportBox').classList.toggle('toggle-on', !!settings.showExport);
-    requestAnimationFrame(() => { drawPreview(); scheduleProcess(); });
+    $('exportSection').classList.toggle('hidden', !exportOpen);
+    $('btnExportBox').classList.toggle('toggle-on', exportOpen);
+    if (exportOpen) refreshAllKnobs();
   }
-  $('btnExportBox').addEventListener('click', () => {
-    settings.showExport = !settings.showExport;
-    saveSettings();
+  $('btnExportBox').addEventListener('click', e => {
+    e.stopPropagation();
+    exportOpen = !exportOpen;
     applyExportBoxVisibility();
+  });
+  // 패널 바깥을 누르거나 Esc를 누르면 닫기
+  document.addEventListener('pointerdown', e => {
+    if (!exportOpen) return;
+    if ($('exportSection').contains(e.target) || $('btnExportBox').contains(e.target)) return;
+    exportOpen = false;
+    applyExportBoxVisibility();
+  });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && exportOpen) { exportOpen = false; applyExportBoxVisibility(); }
   });
 
   $('btnReset').addEventListener('click', () => {
     if (!confirm('현재 사진의 영역과 모든 노브 설정을 기본값으로 초기화할까요?')) return;
-    const keep = { sortMode: settings.sortMode, showExport: settings.showExport };
+    const keep = { sortMode: settings.sortMode };
     settings = { ...DEFAULT_SETTINGS, ...keep };
     presetIdx = 0;
     saveSettings();
