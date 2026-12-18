@@ -6,6 +6,14 @@
 <title>stack editor</title>
 <meta name="theme-color" content="#12141a">
 <meta name="description" content="사진 스택 원근 보정 · 스캔 수평 · 크롭 · 출력 편집기">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="stack editor">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script src="./vendor/pdf.min.js"></script>
 <script src="./vendor/jszip.min.js"></script>
 <style>
@@ -95,7 +103,6 @@
   canvas { display: block; max-width: 100%; max-height: 100%; }
   #preview { cursor: default; touch-action: none; margin: auto; }
 
-  /* 미리보기창 하단 다량 불러오기 진행률 바 */
   .import-progress {
     display: none; flex-direction: column; gap: 5px;
     padding: 7px 12px; background: rgba(18, 21, 28, 0.96);
@@ -333,6 +340,7 @@
 
   const STORAGE_KEY = 'stack_editor_settings_v2';
   const ICO_SIZE = 256;
+  const A4_W = 595.28, A4_H = 841.89, MM = 72 / 25.4;
 
   const DEFAULT_SETTINGS = {
     sortMode: 'name',
@@ -365,7 +373,7 @@
   const $ = id => document.getElementById(id);
   const previewCanvas = $('preview');
   const pCtx = previewCanvas.getContext('2d');
-
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const escapeHtml = s => String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 
   let toastTimer = null;
@@ -384,7 +392,7 @@
       $('importProgressFill').style.width = '0%';
       return;
     }
-    const clamped = Math.max(0, Math.min(total, current));
+    const clamped = clamp(current, 0, total);
     const pct = Math.round((clamped / total) * 100);
     box.classList.add('active');
     $('importProgressLabel').textContent = label || '불러오는 중...';
@@ -407,7 +415,6 @@
       return st;
     } catch { return { ...DEFAULT_SETTINGS }; }
   }
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const saveSettings = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch {} };
 
   const currentItem = () => (activeIndex >= 0 && items[activeIndex]) ? items[activeIndex] : null;
@@ -460,7 +467,6 @@
     toast('되돌렸습니다');
   }
 
-  // 스캔 문서/사진 내부 기울기 추정(투영 프로파일 분산 최대화)
   function estimateScanDeskewDeg(srcCanvas) {
     const maxDim = 480;
     const sc = Math.min(1, maxDim / Math.max(srcCanvas.width, srcCanvas.height));
@@ -476,10 +482,8 @@
       gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
     }
 
-    let bestAngle = 0;
-    let bestScore = -Infinity;
+    let bestAngle = 0, bestScore = -Infinity;
     const cx = w / 2, cy = h / 2;
-
     for (let deg = -10; deg <= 10; deg += 0.5) {
       const rad = (deg * Math.PI) / 180;
       const cos = Math.cos(rad), sin = Math.sin(rad);
@@ -490,31 +494,23 @@
           const dx = x - cx;
           const sx = Math.round(cx + dx * cos - dy * sin);
           const sy = Math.round(cy + dx * sin + dy * cos);
-          if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
-            rowSum[y] += 255 - gray[sy * w + sx];
-          }
+          if (sx >= 0 && sx < w && sy >= 0 && sy < h) rowSum[y] += 255 - gray[sy * w + sx];
         }
       }
       let mean = 0;
       for (let y = 0; y < h; y += 2) mean += rowSum[y];
       mean /= (h / 2);
       let variance = 0;
-      for (let y = 0; y < h; y += 2) {
-        const d = rowSum[y] - mean;
-        variance += d * d;
-      }
+      for (let y = 0; y < h; y += 2) { const d = rowSum[y] - mean; variance += d * d; }
       if (variance > bestScore) { bestScore = variance; bestAngle = deg; }
     }
     return bestAngle;
   }
 
-  // 영역 기울기 + 스캔 내부 기울기를 함께 보정
   function autoLevelCurrentItem() {
     const it = currentItem();
     if (!it) { toast('사진이 없습니다'); return; }
-    autoLevelRunning = true;
-    refreshAllKnobs();
-
+    autoLevelRunning = true; refreshAllKnobs();
     try {
       const q = it.quad;
       const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -522,16 +518,11 @@
       const botDeg = (Math.atan2(q[2].y - q[3].y, q[2].x - q[3].x) * 180) / Math.PI;
       const quadSkewDeg = norm(((topDeg + botDeg) / 2) * Math.PI / 180) * 180 / Math.PI;
       const scanSkewDeg = estimateScanDeskewDeg(it.srcCanvas);
-
       const targetSkew = Math.abs(quadSkewDeg) > 0.35 ? quadSkewDeg : scanSkewDeg;
       if (Math.abs(targetSkew) < 0.25 && Math.abs(it.deskewDeg || 0) < 0.25) {
-        toast('이미 수평 상태입니다');
-        return;
+        toast('이미 수평 상태입니다'); return;
       }
-
-      pushUndo();
-      markCustom(it);
-
+      pushUndo(); markCustom(it);
       const cx = q.reduce((s, p) => s + p.x, 0) / 4;
       const cy = q.reduce((s, p) => s + p.y, 0) / 4;
       const rad = (-quadSkewDeg * Math.PI) / 180;
@@ -544,8 +535,7 @@
       drawPreview();
       toast(`스캔 수평 보정 완료 (영역 ${quadSkewDeg.toFixed(1)}°, 문서 ${scanSkewDeg.toFixed(1)}°)`);
     } finally {
-      autoLevelRunning = false;
-      refreshAllKnobs();
+      autoLevelRunning = false; refreshAllKnobs();
     }
   }
 
@@ -555,22 +545,17 @@
     el.className = 'kbx' + (cfg.type === 'action' ? ' action-knob' : '');
     el.tabIndex = 0;
     const dial = document.createElement('div');
-    dial.className = 'dial';
-    dial.innerHTML = '<div class="dial-needle"></div>';
-    const meta = document.createElement('div');
-    meta.className = 'kbx-meta';
+    dial.className = 'dial'; dial.innerHTML = '<div class="dial-needle"></div>';
+    const meta = document.createElement('div'); meta.className = 'kbx-meta';
     const lbl = document.createElement('div'); lbl.className = 'knob-label'; lbl.textContent = cfg.label;
     const valEl = document.createElement('div'); valEl.className = 'knob-value';
-    meta.append(lbl, valEl);
-    el.append(dial, meta);
-    cfg.parent.appendChild(el);
+    meta.append(lbl, valEl); el.append(dial, meta); cfg.parent.appendChild(el);
 
     const updateVisual = () => {
       if (cfg.type === 'action') {
         const on = !!(cfg.isOn && cfg.isOn());
         const enabled = !(cfg.isEnabled && !cfg.isEnabled());
-        el.classList.toggle('on', on);
-        el.classList.toggle('disabled', !enabled);
+        el.classList.toggle('on', on); el.classList.toggle('disabled', !enabled);
         dial.style.setProperty('--deg', on ? '270deg' : '0deg');
         dial.style.setProperty('--needle', on ? '135deg' : '-135deg');
         valEl.textContent = on ? (cfg.onText || 'ON') : (!enabled ? '없음' : (cfg.statusText ? cfg.statusText() : 'OFF'));
@@ -589,20 +574,16 @@
 
     const applyValue = nv => {
       if (cfg.type === 'range') nv = clamp(Math.round(nv / cfg.step) * cfg.step, cfg.min, cfg.max);
-      cfg.setValue(nv);
-      updateVisual();
-      drawPreview();
+      cfg.setValue(nv); updateVisual(); drawPreview();
     };
 
     let startY = 0, startVal = 0, moved = false;
     el.addEventListener('pointerdown', e => {
-      if (e.button !== 0) return;
-      el.focus();
+      if (e.button !== 0) return; el.focus();
       if (cfg.type === 'action') return;
       startY = e.clientY;
       startVal = cfg.type === 'range' ? cfg.getValue() : Math.max(0, cfg.options.findIndex(o => o.value === cfg.getValue()));
-      moved = false;
-      el.setPointerCapture(e.pointerId);
+      moved = false; el.setPointerCapture(e.pointerId);
     });
     el.addEventListener('pointermove', e => {
       if (!el.hasPointerCapture(e.pointerId) || cfg.type === 'action') return;
@@ -628,9 +609,7 @@
       }
     });
     el.addEventListener('dblclick', () => { if (cfg.type !== 'action') { applyValue(cfg.defaultValue); toast(`${cfg.label} 초기화`); } });
-
-    updateVisual();
-    knobUpdaters.push(updateVisual);
+    updateVisual(); knobUpdaters.push(updateVisual);
   }
   const refreshAllKnobs = () => knobUpdaters.forEach(fn => fn());
 
@@ -648,7 +627,6 @@
       getValue: () => settings.sortMode,
       setValue: v => { settings.sortMode = v; saveSettings(); sortItems(); renderStackList(); }
     });
-
     const rp = $('regionKnobs');
     createKnob({
       parent: rp, label: '영역지정', type: 'action', isOn: () => fourPointMode, onText: '지정중',
@@ -656,8 +634,7 @@
         if (!currentItem()) return;
         fourPointMode = true; fourPointTemp = [];
         $('quadHint').textContent = '4개 꼭짓점을 차례로 클릭 (0/4) · Esc 취소';
-        previewCanvas.style.cursor = 'crosshair';
-        drawPreview();
+        previewCanvas.style.cursor = 'crosshair'; drawPreview();
       }
     });
     createKnob({
@@ -669,8 +646,7 @@
       parent: rp, label: '초기화', type: 'action',
       onAction: () => {
         const it = currentItem(); if (!it) return;
-        pushUndo(); markCustom(it);
-        it.quad = defaultQuad(it.w, it.h); it.deskewDeg = 0;
+        pushUndo(); markCustom(it); it.quad = defaultQuad(it.w, it.h); it.deskewDeg = 0;
         fourPointMode = false; previewCanvas.style.cursor = '';
         $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요';
         drawPreview(); toast('영역 및 수평 초기화');
@@ -688,12 +664,10 @@
       parent: rp, label: '붙여넣기', type: 'action', isEnabled: () => !!copiedQuad,
       onAction: () => {
         const it = currentItem(); if (!it || !copiedQuad) return;
-        pushUndo(); markCustom(it);
-        it.quad = copiedQuad.map(p => ({ x: p.x * it.w, y: p.y * it.h }));
+        pushUndo(); markCustom(it); it.quad = copiedQuad.map(p => ({ x: p.x * it.w, y: p.y * it.h }));
         drawPreview(); toast('영역 붙여넣기 완료');
       }
     });
-
     const tp = $('toneKnobs');
     createKnob({ parent: tp, label: '밝기', type: 'range', min: -100, max: 100, step: 1, defaultValue: 0, getValue: () => settings.brightness, setValue: v => { settings.brightness = v; saveSettings(); } });
     createKnob({ parent: tp, label: '대비', type: 'range', min: -100, max: 100, step: 1, defaultValue: 0, getValue: () => settings.contrast, setValue: v => { settings.contrast = v; saveSettings(); } });
@@ -748,7 +722,7 @@
   }
 
   async function extractZip(file, onEntryProgress, depth = 0) {
-    if (!window.JSZip) throw new Error('JSZip 라이브러리를 찾을 수 없습니다');
+    if (!window.JSZip) throw new Error('vendor/jszip.min.js 파일을 추가해주세요');
     const zip = await JSZip.loadAsync(file, { decodeFileName: decodeZipName });
     const entries = [];
     zip.forEach((path, entry) => {
@@ -759,18 +733,13 @@
       entries.push({ path: norm, base, entry, isZip: /\.zip$/i.test(base) && depth < 3 });
     });
     entries.sort((a, b) => a.path.localeCompare(b.path, 'ko', { numeric: true }));
-
     const out = [];
     for (let i = 0; i < entries.length; i++) {
       const { base, entry, isZip } = entries[i];
       onEntryProgress?.(i + 1, entries.length, base);
       const blob = await entry.async('blob');
-      if (isZip) {
-        const nested = await extractZip(new File([blob], base, { type: 'application/zip' }), null, depth + 1);
-        out.push(...nested);
-      } else {
-        out.push(new File([blob], base, { type: blob.type, lastModified: entry.date?.getTime() || Date.now() }));
-      }
+      if (isZip) out.push(...await extractZip(new File([blob], base, { type: 'application/zip' }), null, depth + 1));
+      else out.push(new File([blob], base, { type: blob.type, lastModified: entry.date?.getTime() || Date.now() }));
     }
     return out;
   }
@@ -778,7 +747,6 @@
   async function handleFiles(fileList) {
     const rawFiles = Array.from(fileList || []).filter(f => !/(^|\/)__MACOSX\//.test(f.webkitRelativePath || f.name) && f.size !== 0);
     if (!rawFiles.length) { toast('불러올 파일이 없습니다'); return; }
-
     const expanded = [];
     let zipCount = 0;
     for (const f of rawFiles) {
@@ -786,14 +754,10 @@
         zipCount++;
         setImportProgress(true, 0, 1, `ZIP 압축 해제: ${f.name}`);
         try {
-          const inner = await extractZip(f, (cur, tot, name) => setImportProgress(true, cur, tot, `ZIP 추출: ${name}`));
-          expanded.push(...inner);
+          expanded.push(...await extractZip(f, (cur, tot, name) => setImportProgress(true, cur, tot, `ZIP 추출: ${name}`)));
         } catch (err) { toast(`ZIP 오류 (${f.name}): ${err.message}`); }
-      } else if (isReadableName(f.name) || f.type === 'application/pdf') {
-        expanded.push(f);
-      }
+      } else if (isReadableName(f.name) || f.type === 'application/pdf') expanded.push(f);
     }
-
     const total = expanded.length;
     if (!total) { setImportProgress(false); toast(zipCount ? 'ZIP에 이미지/PDF가 없습니다' : '지원하는 파일이 없습니다'); return; }
 
@@ -807,27 +771,17 @@
       } catch { failed++; }
       if (i % 4 === 0) await new Promise(r => setTimeout(r, 0));
     }
-
     setImportProgress(true, total, total, `완료: ${added}장 추가됨`);
     setTimeout(() => setImportProgress(false), 1800);
-
-    if (added > 0) {
-      sortItems();
-      if (activeIndex < 0) activeIndex = 0;
-      renderStackList();
-      drawPreview();
-    }
+    if (added > 0) { sortItems(); if (activeIndex < 0) activeIndex = 0; renderStackList(); drawPreview(); }
     toast(failed ? `${added}장 추가, ${failed}개 실패` : `${added}장 불러오기 완료`);
   }
 
   async function loadImageFile(file) {
     const bmp = await createImageBitmap(file);
-    const c = document.createElement('canvas');
-    c.width = bmp.width; c.height = bmp.height;
-    c.getContext('2d').drawImage(bmp, 0, 0);
-    bmp.close?.();
-    const tc = document.createElement('canvas');
-    tc.width = 160; tc.height = Math.max(1, Math.round((160 * c.height) / c.width));
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    c.getContext('2d').drawImage(bmp, 0, 0); bmp.close?.();
+    const tc = document.createElement('canvas'); tc.width = 160; tc.height = Math.max(1, Math.round((160 * c.height) / c.width));
     tc.getContext('2d').drawImage(c, 0, 0, tc.width, tc.height);
     items.push({
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -838,16 +792,14 @@
   }
 
   async function loadPdfFile(file) {
-    if (!window.pdfjsLib) return 0;
+    if (!window.pdfjsLib) { toast('vendor/pdf.min.js 파일을 추가해주세요'); return 0; }
     const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
     const base = file.name.replace(/\.pdf$/i, '');
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = await pdf.getPage(p);
       const vp = page.getViewport({ scale: 1.8 });
-      const c = document.createElement('canvas');
-      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
       items.push({
         id: `${Date.now()}_${p}_${Math.random().toString(36).slice(2, 6)}`,
@@ -866,24 +818,18 @@
     $('btnPrev').disabled = activeIndex <= 0;
     $('btnNext').disabled = activeIndex < 0 || activeIndex >= items.length - 1;
     if (!items.length) { list.innerHTML = '<div class="stack-empty">이미지나 PDF, ZIP을 여기에 드래그하세요</div>'; return; }
-
     list.innerHTML = '';
     items.forEach((it, idx) => {
       const card = document.createElement('div');
       card.className = 'thumb-item' + (idx === activeIndex ? ' active' : '');
       const safe = escapeHtml(it.name);
-      card.innerHTML = `
-        <div class="thumb-img-wrap"><img src="${it.thumbUrl}" alt="${safe}"></div>
-        <div class="thumb-name">${safe}</div>
-        ${idx === 0 ? '<span class="thumb-badge">기준</span>' : (it.custom ? '<span class="thumb-badge custom">개별</span>' : '')}
-        <button class="thumb-del" title="삭제">×</button>
-      `;
+      card.innerHTML = `<div class="thumb-img-wrap"><img src="${it.thumbUrl}" alt="${safe}"></div><div class="thumb-name">${safe}</div>${idx === 0 ? '<span class="thumb-badge">기준</span>' : (it.custom ? '<span class="thumb-badge custom">개별</span>' : '')}<button class="thumb-del" title="삭제">×</button>`;
       card.onclick = () => { activeIndex = idx; renderStackList(); drawPreview(); refreshAllKnobs(); };
       card.querySelector('.thumb-del').onclick = e => {
         e.stopPropagation();
         const wasBase = idx === 0;
         items.splice(idx, 1);
-        if (wasBase && items[0]) { items[0].custom = false; }
+        if (wasBase && items[0]) items[0].custom = false;
         if (activeIndex >= items.length) activeIndex = items.length - 1;
         renderStackList(); drawPreview(); refreshAllKnobs();
       };
@@ -891,7 +837,6 @@
     });
   }
 
-  // 선명도(언샤프 마스크 3x3) 적용
   function applySharpen(srcData, w, h, amt) {
     if (amt <= 0) return srcData;
     const strength = amt / 100;
@@ -902,10 +847,7 @@
         const i = (y * w + x) * 4;
         for (let c = 0; c < 3; c++) {
           const center = copy[i + c];
-          const avg = (
-            copy[i - w * 4 + c] + copy[i + w * 4 + c] +
-            copy[i - 4 + c] + copy[i + 4 + c]
-          ) * 0.25;
+          const avg = (copy[i - w * 4 + c] + copy[i + w * 4 + c] + copy[i - 4 + c] + copy[i + 4 + c]) * 0.25;
           d[i + c] = clamp(center + (center - avg) * strength * 1.8, 0, 255);
         }
       }
@@ -925,30 +867,19 @@
       outW = Math.max(64, Math.round(outW * s)); outH = Math.max(64, Math.round(outH * s));
     }
 
-    // 스캔 수평 각도가 있으면 소스 캔버스를 먼저 반듯하게 펴서 샘플링
-    let source = it.srcCanvas;
-    let quad = q;
+    let source = it.srcCanvas, quad = q;
     if (Math.abs(it.deskewDeg || 0) >= 0.15) {
       const rad = (it.deskewDeg * Math.PI) / 180;
-      const tmp = document.createElement('canvas');
-      tmp.width = it.w; tmp.height = it.h;
+      const tmp = document.createElement('canvas'); tmp.width = it.w; tmp.height = it.h;
       const tctx = tmp.getContext('2d');
       tctx.fillStyle = '#fff'; tctx.fillRect(0, 0, it.w, it.h);
-      tctx.save();
-      tctx.translate(it.w / 2, it.h / 2);
-      tctx.rotate(rad);
-      tctx.drawImage(it.srcCanvas, -it.w / 2, -it.h / 2);
-      tctx.restore();
+      tctx.save(); tctx.translate(it.w / 2, it.h / 2); tctx.rotate(rad); tctx.drawImage(it.srcCanvas, -it.w / 2, -it.h / 2); tctx.restore();
       source = tmp;
       const cos = Math.cos(rad), sin = Math.sin(rad);
-      quad = q.map(p => {
-        const dx = p.x - it.w / 2, dy = p.y - it.h / 2;
-        return { x: it.w / 2 + dx * cos - dy * sin, y: it.h / 2 + dx * sin + dy * cos };
-      });
+      quad = q.map(p => { const dx = p.x - it.w / 2, dy = p.y - it.h / 2; return { x: it.w / 2 + dx * cos - dy * sin, y: it.h / 2 + dx * sin + dy * cos }; });
     }
 
-    const out = document.createElement('canvas');
-    out.width = outW; out.height = outH;
+    const out = document.createElement('canvas'); out.width = outW; out.height = outH;
     const ctx = out.getContext('2d');
     const sPx = source.getContext('2d').getImageData(0, 0, it.w, it.h).data;
     const dstData = ctx.createImageData(outW, outH);
@@ -1012,12 +943,120 @@
     return x;
   }
 
+  function layoutStitch(images) {
+    const m = settings.pdfMargin * MM, gap = settings.imgGap * MM;
+    const contentW = A4_W - m * 2, contentH = A4_H - m * 2;
+    const pages = []; let page = null, y = 0;
+    images.forEach((img, idx) => {
+      let sc = contentW / img.w, w = contentW, h = img.h * sc;
+      if (h > contentH) { sc = contentH / img.h; w = img.w * sc; h = contentH; }
+      if (!page || y + h > contentH + 0.01) { page = { pw: A4_W, ph: A4_H, placements: [] }; pages.push(page); y = 0; }
+      page.placements.push({ img: idx, x: m + (contentW - w) / 2, y: m + y, w, h });
+      y += h + gap;
+    });
+    return pages;
+  }
+
+  function layoutPerPage(images) {
+    const m = settings.pdfMargin * MM;
+    return images.map((img, idx) => {
+      const landscape = settings.outSize === 'a4l' ? true : settings.outSize === 'a4p' ? false : img.w > img.h;
+      const pw = landscape ? A4_H : A4_W, ph = landscape ? A4_W : A4_H;
+      const sc = Math.min(Math.max(10, pw - m * 2) / img.w, Math.max(10, ph - m * 2) / img.h);
+      const w = img.w * sc, h = img.h * sc;
+      return { pw, ph, placements: [{ img: idx, x: (pw - w) / 2, y: (ph - h) / 2, w, h }] };
+    });
+  }
+
+  const itemCanvases = list => list.map(it => { const c = computeOutputCanvas(it, true); return { canvas: c, w: c.width, h: c.height }; });
+
+  async function exportPDF(list) {
+    const images = itemCanvases(list);
+    for (const im of images) {
+      const bin = atob(im.canvas.toDataURL('image/jpeg', 0.92).split(',')[1]);
+      im.bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+    }
+    const pages = settings.outSize === 'stitch' ? layoutStitch(images) : layoutPerPage(images);
+    const enc = new TextEncoder(), chunks = [], offsets = [0]; let pos = 0;
+    const pushStr = s => { const b = enc.encode(s); chunks.push(b); pos += b.length; };
+    const pushBytes = b => { chunks.push(b); pos += b.length; };
+    const startObj = id => { offsets[id] = pos; pushStr(`${id} 0 obj\n`); };
+
+    pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    let nextId = 3;
+    const imgIds = images.map(() => nextId++);
+    const pageIds = pages.map(() => ({ pId: nextId++, cId: nextId++ }));
+
+    startObj(1); pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    startObj(2); pushStr(`<< /Type /Pages /Kids [${pageIds.map(o => `${o.pId} 0 R`).join(' ')}] /Count ${pages.length} >>\nendobj\n`);
+    images.forEach((im, i) => {
+      startObj(imgIds[i]);
+      pushStr(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`);
+      pushBytes(im.bytes); pushStr('\nendstream\nendobj\n');
+    });
+    pages.forEach((pg, pi) => {
+      const { pId, cId } = pageIds[pi];
+      const xo = [...new Set(pg.placements.map(pl => pl.img))].map(i => `/Im${i} ${imgIds[i]} 0 R`).join(' ');
+      let content = '';
+      pg.placements.forEach(pl => { content += `q\n${pl.w.toFixed(2)} 0 0 ${pl.h.toFixed(2)} ${pl.x.toFixed(2)} ${(pg.ph - pl.y - pl.h).toFixed(2)} cm\n/Im${pl.img} Do\nQ\n`; });
+      const cb = enc.encode(content);
+      startObj(pId); pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pg.pw.toFixed(2)} ${pg.ph.toFixed(2)}] /Resources << /XObject << ${xo} >> >> /Contents ${cId} 0 R >>\nendobj\n`);
+      startObj(cId); pushStr(`<< /Length ${cb.length} >>\nstream\n`); pushBytes(cb); pushStr('\nendstream\nendobj\n');
+    });
+    const xrefPos = pos;
+    pushStr(`xref\n0 ${nextId}\n0000000000 65535 f \n`);
+    for (let i = 1; i < nextId; i++) pushStr(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+    pushStr(`trailer\n<< /Size ${nextId} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+    downloadBlob(new Blob(chunks, { type: 'application/pdf' }), `stack_editor_${pages.length}p.pdf`);
+    toast(`PDF (${pages.length}페이지) 저장 완료`);
+  }
+
+  async function exportStitchPNG(list) {
+    const images = itemCanvases(list), pages = layoutStitch(images), PW = 1654, PH = 2339, k = PW / A4_W;
+    for (let pi = 0; pi < pages.length; pi++) {
+      const c = document.createElement('canvas'); c.width = PW; c.height = PH;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PW, PH);
+      pages[pi].placements.forEach(pl => ctx.drawImage(images[pl.img].canvas, pl.x * k, pl.y * k, pl.w * k, pl.h * k));
+      const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+      if (blob) downloadBlob(blob, `stack_editor_p${pi + 1}.png`);
+      await new Promise(r => setTimeout(r, 350));
+    }
+    toast(`PNG ${pages.length}페이지 저장 완료`);
+  }
+
+  function downloadBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function triggerExport() {
+    const it = currentItem();
+    if (!items.length || !it) { toast('출력할 파일이 없습니다'); return; }
+    if (settings.outFormat === 'PDF') await exportPDF(items);
+    else if (settings.outFormat === 'ICO') {
+      const out = computeOutputCanvas(it, true);
+      const ic = document.createElement('canvas'); ic.width = ic.height = ICO_SIZE;
+      const sc = Math.min(ICO_SIZE / out.width, ICO_SIZE / out.height);
+      ic.getContext('2d').drawImage(out, (ICO_SIZE - out.width * sc) / 2, (ICO_SIZE - out.height * sc) / 2, out.width * sc, out.height * sc);
+      const png = new Uint8Array(await (await new Promise(r => ic.toBlob(r, 'image/png'))).arrayBuffer());
+      const hdr = new Uint8Array(22); const dv = new DataView(hdr.buffer);
+      dv.setUint16(2, 1, true); dv.setUint16(4, 1, true); dv.setUint16(10, 1, true); dv.setUint16(12, 32, true);
+      dv.setUint32(14, png.length, true); dv.setUint32(18, 22, true);
+      downloadBlob(new Blob([hdr, png], { type: 'image/x-icon' }), `${it.name.replace(/\.[^.]+$/, '')}.ico`);
+    } else if (settings.outSize === 'stitch') await exportStitchPNG(items);
+    else {
+      const out = computeOutputCanvas(it, true);
+      out.toBlob(b => b && downloadBlob(b, `${it.name.replace(/\.[^.]+$/, '')}.png`), 'image/png');
+    }
+  }
+
   function drawCornerLoupe(it, cornerIdx, anchorScr) {
     const pt = it.quad[cornerIdx], radius = 64, zoom = 2.6;
     const lx = clamp(anchorScr.x + 92, radius + 8, previewCanvas.width - radius - 8);
     const ly = clamp(anchorScr.y - 92, radius + 8, previewCanvas.height - radius - 8);
-    pCtx.save();
-    pCtx.beginPath(); pCtx.arc(lx, ly, radius, 0, Math.PI * 2); pCtx.clip();
+    pCtx.save(); pCtx.beginPath(); pCtx.arc(lx, ly, radius, 0, Math.PI * 2); pCtx.clip();
     const span = (radius * 2) / zoom;
     pCtx.drawImage(it.srcCanvas, pt.x - span / 2, pt.y - span / 2, span, span, lx - radius, ly - radius, radius * 2, radius * 2);
     pCtx.restore();
@@ -1028,18 +1067,14 @@
     syncFollowers();
     const wrap = $('previewWrap');
     const cw = wrap.clientWidth || 400, ch = wrap.clientHeight || 400;
-    previewCanvas.width = cw; previewCanvas.height = ch;
-    pCtx.clearRect(0, 0, cw, ch);
+    previewCanvas.width = cw; previewCanvas.height = ch; pCtx.clearRect(0, 0, cw, ch);
     const it = currentItem();
     if (!it) { pCtx.fillStyle = '#5f6b80'; pCtx.font = '13px sans-serif'; pCtx.textAlign = 'center'; pCtx.fillText('파일을 열어주세요', cw / 2, ch / 2); return; }
-
-    const scale = Math.min((cw - 8) / it.w, (ch - 8) / it.h);
-    previewScale = scale;
+    const scale = Math.min((cw - 8) / it.w, (ch - 8) / it.h); previewScale = scale;
     const dw = it.w * scale, dh = it.h * scale;
     previewOffsetX = (cw - dw) / 2; previewOffsetY = (ch - dh) / 2;
     pCtx.drawImage(it.srcCanvas, previewOffsetX, previewOffsetY, dw, dh);
     if (showOriginal) return;
-
     const toScr = p => ({ x: previewOffsetX + p.x * scale, y: previewOffsetY + p.y * scale });
     if (fourPointMode) {
       fourPointTemp.map(toScr).forEach((p, i) => {
@@ -1048,7 +1083,6 @@
       });
       return;
     }
-
     const pts = it.quad.map(toScr);
     pCtx.beginPath(); pCtx.moveTo(pts[0].x, pts[0].y); pts.slice(1).forEach(p => pCtx.lineTo(p.x, p.y)); pCtx.closePath();
     pCtx.strokeStyle = '#19e0ff'; pCtx.lineWidth = 1.5; pCtx.stroke();
@@ -1073,11 +1107,9 @@
       } else $('quadHint').textContent = `4개 꼭짓점을 차례로 클릭 (${fourPointTemp.length}/4) · Esc 취소`;
       drawPreview(); return;
     }
-    const rC = 18 / previewScale;
-    const idx = it.quad.findIndex(p => Math.hypot(p.x - pt.x, p.y - pt.y) < rC);
+    const idx = it.quad.findIndex(p => Math.hypot(p.x - pt.x, p.y - pt.y) < 18 / previewScale);
     if (idx < 0) return;
-    pushUndo(); markCustom(it);
-    dragState = { mode: 'corner', idx };
+    pushUndo(); markCustom(it); dragState = { mode: 'corner', idx };
     const r = previewCanvas.getBoundingClientRect();
     loupeScreenPos = { x: e.clientX - r.left, y: e.clientY - r.top };
     previewCanvas.setPointerCapture(e.pointerId);
@@ -1091,34 +1123,6 @@
     drawPreview();
   });
   previewCanvas.addEventListener('pointerup', () => { dragState = null; loupeScreenPos = null; drawPreview(); });
-
-  function downloadBlob(blob, name) {
-    const url = URL.createObjectURL(blob);
-    const a = Object.assign(document.createElement('a'), { href: url, download: name });
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  async function triggerExport() {
-    const it = currentItem();
-    if (!items.length || !it) { toast('출력할 파일이 없습니다'); return; }
-    if (settings.outFormat === 'PNG') {
-      const out = computeOutputCanvas(it, true);
-      out.toBlob(b => b && downloadBlob(b, `${it.name.replace(/\.[^.]+$/, '')}.png`), 'image/png');
-    } else if (settings.outFormat === 'ICO') {
-      const out = computeOutputCanvas(it, true);
-      const ic = document.createElement('canvas'); ic.width = ic.height = ICO_SIZE;
-      const sc = Math.min(ICO_SIZE / out.width, ICO_SIZE / out.height);
-      ic.getContext('2d').drawImage(out, (ICO_SIZE - out.width * sc) / 2, (ICO_SIZE - out.height * sc) / 2, out.width * sc, out.height * sc);
-      const png = new Uint8Array(await (await new Promise(r => ic.toBlob(r, 'image/png'))).arrayBuffer());
-      const hdr = new Uint8Array(22); const dv = new DataView(hdr.buffer);
-      dv.setUint16(2, 1, true); dv.setUint16(4, 1, true); dv.setUint16(10, 1, true); dv.setUint16(12, 32, true);
-      dv.setUint32(14, png.length, true); dv.setUint32(18, 22, true);
-      downloadBlob(new Blob([hdr, png], { type: 'image/x-icon' }), `${it.name.replace(/\.[^.]+$/, '')}.ico`);
-    } else {
-      toast('PDF 출력은 기존 멀티페이지 빌더와 동일하게 처리됩니다');
-    }
-  }
 
   $('btnOpenFiles').onclick = () => $('fileInput').click();
   $('btnOpenFolder').onclick = () => $('folderInput').click();
@@ -1136,27 +1140,25 @@
   window.addEventListener('pointerup', () => setOrig(false));
 
   $('btnReset').onclick = () => {
-    settings = { ...DEFAULT_SETTINGS, sortMode: settings.sortMode };
-    saveSettings();
-    const it = currentItem();
-    if (it) { pushUndo(); it.quad = defaultQuad(it.w, it.h); it.deskewDeg = 0; }
+    settings = { ...DEFAULT_SETTINGS, sortMode: settings.sortMode }; saveSettings();
+    const it = currentItem(); if (it) { pushUndo(); it.quad = defaultQuad(it.w, it.h); it.deskewDeg = 0; }
     refreshAllKnobs(); drawPreview(); toast('초기화 완료');
   };
 
-  const appEl = $('app'), overlay = $('dropOverlay');
-  let dragDepth = 0;
+  const appEl = $('app'), overlay = $('dropOverlay'); let dragDepth = 0;
   appEl.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; overlay.classList.add('show'); });
   appEl.addEventListener('dragover', e => e.preventDefault());
   appEl.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) overlay.classList.remove('show'); });
-  appEl.addEventListener('drop', e => {
-    e.preventDefault(); dragDepth = 0; overlay.classList.remove('show');
-    if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
-  });
+  appEl.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; overlay.classList.remove('show'); if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files); });
 
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && fourPointMode) { fourPointMode = false; previewCanvas.style.cursor = ''; drawPreview(); refreshAllKnobs(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   });
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  }
 
   buildKnobs(); initExportSelects(); renderStackList(); drawPreview();
 })();
