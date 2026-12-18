@@ -145,8 +145,9 @@
   .workspace {
     flex: 1;
     display: grid;
-    grid-template-columns: 1fr 320px;
+    grid-template-columns: 1fr clamp(300px, 34vw, 440px);
     min-height: 0;
+    height: calc(100vh - 52px);
     overflow: hidden;
   }
 
@@ -169,7 +170,7 @@
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 10px;
   }
 
@@ -182,7 +183,22 @@
   .stack-strip-tools {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
+    flex: 0 0 auto;
+    padding: 8px 0 8px 10px;
+  }
+
+  .stack-strip-body {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    min-width: 0;
+  }
+
+  .stack-strip-body .stack-list {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .stack-strip-tools .kbx {
@@ -450,31 +466,32 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     overflow: hidden;
+    padding: 6px;
   }
 
-  .ctrl-section .sec-head {
-    padding: 7px 10px;
-    background: rgba(255,255,255,0.02);
-  }
-
+  /* Unified 6-column grid so every knob has the exact same size */
   .knob-grid {
+    --knob-size: clamp(28px, 3.2vw, 38px);
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 6px;
-    padding: 8px;
+    padding: 2px;
+    align-items: start;
   }
 
-  /* Square-ish Rotary Knob Card (.kbx) */
+  /* Uniform Knob Card (.kbx) */
   .kbx {
-    aspect-ratio: 1 / 1;
+    width: 100%;
+    min-width: 0;
     background: var(--panel2);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 6px 4px 5px;
+    padding: 6px 2px 5px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 4px;
     cursor: ns-resize;
     position: relative;
     transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
@@ -501,17 +518,16 @@
   }
 
   .dial-wrap {
-    flex: 1;
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 0;
+    flex-shrink: 0;
   }
 
   .dial {
-    width: 44px;
-    height: 44px;
+    width: var(--knob-size);
+    height: var(--knob-size);
     border-radius: 50%;
     position: relative;
     display: grid;
@@ -547,11 +563,11 @@
   .dial-needle::before {
     content: '';
     position: absolute;
-    top: 7px;
+    top: 4px;
     left: 50%;
     transform: translateX(-50%);
     width: 2.5px;
-    height: 10px;
+    height: max(6px, calc(var(--knob-size) * 0.24));
     border-radius: 2px;
     background: var(--accent2);
     box-shadow: 0 0 6px var(--accent2);
@@ -561,146 +577,70 @@
     display: none;
   }
 
-  /* Single-row knob layout inside every section */
-  .knob-grid {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    justify-content: space-between;
-    gap: 5px;
-    padding: 8px 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .knob-grid::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Square-ish Rotary Knob Card (.kbx) */
-  .kbx {
-    flex: 1 1 0;
-    min-width: 0;
-    aspect-ratio: 1 / 1;
-    max-width: 84px;
-    background: var(--panel2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 5px 3px 4px;
+  /* Two-line vertical readout: button name on top, value directly below */
+  .kbx-meta {
+    width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: space-between;
-    cursor: ns-resize;
-    position: relative;
-    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-    outline: none;
-    overflow: hidden;
-  }
-
-  .kbx:hover {
-    border-color: #3d485c;
-    background: #272d3a;
-  }
-
-  .kbx:focus-visible, .kbx.active {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(0, 168, 255, 0.25);
-  }
-
-  .kbx.action-knob {
-    cursor: pointer;
-  }
-
-  .kbx.action-knob:active {
-    transform: scale(0.96);
-  }
-
-  .dial-wrap {
-    flex: 1;
-    width: 100%;
-    display: flex;
-    align-items: center;
     justify-content: center;
-    min-height: 0;
+    gap: 1px;
+    min-width: 0;
+    padding: 0 1px;
   }
 
-  .dial {
-    width: clamp(26px, 5vw, 42px);
-    height: clamp(26px, 5vw, 42px);
-    border-radius: 50%;
-    position: relative;
-    display: grid;
-    place-items: center;
-    background: conic-gradient(
-      from 225deg,
-      var(--accent) 0deg,
-      var(--accent2) var(--deg, 0deg),
-      #141820 var(--deg, 0deg),
-      #141820 270deg,
-      transparent 270deg
-    );
-    box-shadow: inset 0 1px 2px rgba(255,255,255,0.12), 0 2px 6px rgba(0,0,0,0.45);
-  }
-
-  .dial::after {
-    content: '';
-    position: absolute;
-    inset: 4px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #2c3444, #171b23);
-    border: 1px solid rgba(255,255,255,0.06);
-  }
-
-  .dial-needle {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    transform: rotate(var(--needle, -135deg));
-    pointer-events: none;
-  }
-
-  .dial-needle::before {
-    content: '';
-    position: absolute;
-    top: 5px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 2.5px;
-    height: clamp(7px, 1.4vw, 10px);
-    border-radius: 2px;
-    background: var(--accent2);
-    box-shadow: 0 0 6px var(--accent2);
-  }
-
-  /* Single-line label + value readout under knob */
-  .kbx-label {
+  .knob-label {
     width: 100%;
-    font-size: clamp(8.5px, 1.4vw, 10px);
-    line-height: 1.1;
+    font-size: clamp(8.5px, 1.05vw, 9.5px);
+    line-height: 1.15;
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     text-align: center;
-    padding: 0 1px;
-    font-weight: 500;
+    font-weight: 600;
   }
 
-  .kbx-label strong {
+  .knob-value {
+    width: 100%;
+    font-size: clamp(8.5px, 1.05vw, 9.5px);
+    line-height: 1.15;
     color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+    min-height: 1.15em;
   }
-  /* Responsive & Portrait Mode Sticky Display */
-  @media (max-width: 1024px) {
+
+  /* Responsive & Optimal Proportions for Landscape / Portrait */
+  @media (orientation: landscape) and (min-width: 901px) {
     .workspace {
-      grid-template-columns: 1fr 290px;
+      grid-template-columns: minmax(0, 1fr) clamp(300px, 34vw, 440px);
+      height: calc(100vh - 52px);
     }
+    /* 미리보기(원본) 창이 남는 공간을 모두 사용 */
     .canvas-grid {
       grid-template-columns: 1fr;
+      padding: 6px;
+    }
+    .canvas-grid .canvas-card {
+      min-height: 0;
+    }
+    /* 결과창은 우측 컨트롤 박스 상단에 위치 */
+    .sidebar-right .result-slot {
+      display: block;
+      flex: 0 0 auto;
+    }
+    .sidebar-right .result-slot .canvas-card {
+      height: clamp(180px, 34vh, 360px);
     }
   }
+
+  .result-slot { display: none; }
+
   @media (orientation: portrait), (max-width: 900px) {
     html, body {
       overflow-x: hidden;
@@ -720,6 +660,7 @@
     .workspace {
       display: flex;
       flex-direction: column;
+      height: auto;
       overflow: visible;
     }
     .stage {
@@ -730,48 +671,71 @@
       background: #101218;
       border-bottom: 1px solid var(--border);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      max-height: 52vh;
     }
     .canvas-grid {
       grid-template-columns: 1fr 1fr;
       gap: 6px;
       padding: 6px;
-      max-height: 36vh;
+      flex: 1;
+      min-height: 160px;
+      max-height: calc(52vh - 122px);
     }
     .canvas-wrap {
-      min-height: 140px;
-      max-height: calc(36vh - 44px);
+      min-height: 120px;
+      max-height: calc(52vh - 160px);
     }
     .transport {
       height: 38px;
       padding: 0 10px;
     }
     .stack-list {
-      min-height: 76px;
+      min-height: 74px;
       padding: 6px 8px;
       gap: 6px;
     }
     .thumb-item {
-      flex: 0 0 88px;
+      flex: 0 0 86px;
     }
     .thumb-img-wrap {
-      height: 46px;
+      height: 44px;
     }
     .sidebar-right {
       order: 2;
       border-left: none;
       border-top: 1px solid var(--border);
       overflow: visible;
-      padding: 8px 6px;
+      padding: 8px 6px 18px;
+      gap: 8px;
     }
     .knob-grid {
+      --knob-size: clamp(26px, 7.2vw, 34px);
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 4px;
-      padding: 6px 4px;
     }
-    .dial {
-      width: clamp(24px, 7vw, 34px);
-      height: clamp(24px, 7vw, 34px);
+    .kbx {
+      padding: 5px 1px 4px;
+      gap: 3px;
     }
   }
+
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(27,31,39,0.95);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.2s ease;
+    z-index: 999;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
@@ -814,7 +778,7 @@
         </div>
 
         <!-- Warped & Tone-Adjusted Result -->
-        <div class="canvas-card">
+        <div class="canvas-card" id="resultCard">
           <div class="canvas-card-head">
             <span>보정 결과 미리보기</span>
             <button id="btnCompare" style="padding:2px 8px;font-size:11px;" title="누르고 있는 동안 원본 표시">원본</button>
@@ -844,28 +808,29 @@
             <span>스택 목록</span>
             <span id="stackCount">0장</span>
           </div>
-          <div class="stack-strip-tools" id="sortKnobMount"></div>
         </div>
-        <div class="stack-list" id="stackList">
-          <div class="stack-empty">이미지나 PDF를 여기에 드래그하세요</div>
+        <div class="stack-strip-body">
+          <div class="stack-strip-tools" id="sortKnobMount"></div>
+          <div class="stack-list" id="stackList">
+            <div class="stack-empty">이미지나 PDF를 여기에 드래그하세요</div>
+          </div>
         </div>
       </section>
     </main>
 
     <!-- Right Sidebar: Rotary Knobs -->
     <aside class="sidebar-right">
+      <div class="result-slot" id="resultSlot"></div>
+
       <section class="ctrl-section">
-        <div class="sec-head"><span>영역 지정</span></div>
         <div class="knob-grid" id="regionKnobs"></div>
       </section>
 
       <section class="ctrl-section">
-        <div class="sec-head"><span>스캔 보정</span></div>
         <div class="knob-grid" id="toneKnobs"></div>
       </section>
 
       <section class="ctrl-section">
-        <div class="sec-head"><span>출력</span></div>
         <div class="knob-grid" id="exportKnobs"></div>
       </section>
     </aside>
@@ -1012,18 +977,29 @@
 
     dialWrap.appendChild(dial);
 
+    const meta = document.createElement('div');
+    meta.className = 'kbx-meta';
+
     const lbl = document.createElement('div');
-    lbl.className = 'kbx-label';
+    lbl.className = 'knob-label';
+    lbl.textContent = label;
+
+    const valEl = document.createElement('div');
+    valEl.className = 'knob-value';
+
+    meta.appendChild(lbl);
+    meta.appendChild(valEl);
 
     el.appendChild(dialWrap);
-    el.appendChild(lbl);
+    el.appendChild(meta);
     parent.appendChild(el);
 
     function updateVisual() {
       if (type === 'action') {
         dial.style.setProperty('--deg', '270deg');
         dial.style.setProperty('--needle', '0deg');
-        lbl.innerHTML = `<strong>${label}</strong>`;
+        lbl.textContent = label;
+        valEl.textContent = '실행';
         el.title = `${label} (클릭 실행)`;
         return;
       }
@@ -1046,7 +1022,8 @@
       const needleDeg = -135 + deg;
       dial.style.setProperty('--deg', `${deg}deg`);
       dial.style.setProperty('--needle', `${needleDeg}deg`);
-      lbl.innerHTML = `${label}: <strong>${displayText}</strong>`;
+      lbl.textContent = label;
+      valEl.textContent = displayText;
       el.title = `${label}: ${displayText} (드래그/휠/화살표 조절, 클릭 순환, 더블클릭 초기화)`;
     }
 
@@ -1658,7 +1635,7 @@
       return;
     }
 
-    const scale = Math.min((cw - 24) / it.w, (ch - 24) / it.h);
+    const scale = Math.min((cw - 8) / it.w, (ch - 8) / it.h);
     previewScale = scale;
     const dw = it.w * scale;
     const dh = it.h * scale;
@@ -1955,7 +1932,7 @@
     }
 
     const out = computeOutputCanvas(it, false);
-    const scale = Math.min((cw - 24) / out.width, (ch - 24) / out.height);
+    const scale = Math.min((cw - 8) / out.width, (ch - 8) / out.height);
     const dw = out.width * scale;
     const dh = out.height * scale;
     rCtx.drawImage(out, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
@@ -2209,12 +2186,40 @@
     }
   });
 
+  // 가로모드: 결과창을 우측 컨트롤 박스 상단으로 이동 / 세로모드: 원래 위치
+  const landscapeMQ = window.matchMedia('(orientation: landscape) and (min-width: 901px)');
+  function placeResultCard() {
+    const card = $('resultCard');
+    const slot = $('resultSlot');
+    const grid = document.querySelector('.canvas-grid');
+    if (landscapeMQ.matches) {
+      if (card.parentElement !== slot) slot.appendChild(card);
+    } else {
+      if (card.parentElement !== grid) grid.appendChild(card);
+    }
+    drawPreview();
+    scheduleProcess();
+  }
+  if (landscapeMQ.addEventListener) landscapeMQ.addEventListener('change', placeResultCard);
+  else landscapeMQ.addListener(placeResultCard);
+
   window.addEventListener('resize', () => {
     drawPreview();
     scheduleProcess();
   });
 
+  if (window.ResizeObserver) {
+    let roTimer = null;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(roTimer);
+      roTimer = setTimeout(() => { drawPreview(); scheduleProcess(); }, 30);
+    });
+    ro.observe($('previewWrap'));
+    ro.observe($('resultWrap'));
+  }
+
   // Init
+  placeResultCard();
   buildKnobs();
   renderStackList();
   drawPreview();
