@@ -455,7 +455,8 @@
   }
 
   #preview {
-    cursor: crosshair;
+    cursor: default;
+    touch-action: none;
   }
 
   .drop-overlay {
@@ -581,6 +582,10 @@
     cursor: pointer;
   }
 
+  .thumb-item { position: relative; }
+  .thumb-badge { position: absolute; top: 3px; left: 3px; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 6px; background: rgba(0,168,255,.9); color: #fff; pointer-events: none; z-index: 2; }
+  .thumb-badge.custom { background: rgba(255,170,0,.95); color: #1b1f27; }
+  .kbx.flash { border-color: var(--accent2); background: rgba(0,168,255,0.22); }
   .kbx.action-knob:active {
     transform: scale(0.96);
   }
@@ -867,7 +872,7 @@
     </div>
     <div class="hdr-actions">
       <input type="file" id="fileInput" multiple hidden accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.ico,.avif,.tiff,.tif,.heic,.heif,.pdf,.zip,application/pdf,application/zip,application/x-zip-compressed,application/x-zip,application/octet-stream">
-      <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
+      <input type="file" id="folderInput" webkitdirectory multiple hidden>
       <button id="btnOpenFiles" title="이미지 · PDF · ZIP 파일 열기">파일</button>
       <button id="btnOpenFolder" title="폴더 내 이미지/PDF 일괄 열기">폴더</button>
       <button id="btnExportBox" title="출력박스 표시/숨김">출력박스</button>
@@ -895,7 +900,7 @@
         <div class="canvas-card">
           <div class="canvas-card-head">
             <span>원본 / 4점 영역 지정</span>
-            <span id="quadHint">꼭짓점을 드래그하세요</span>
+            <span id="quadHint">꼭짓점·변·면을 드래그하세요</span>
           </div>
           <div class="canvas-wrap" id="previewWrap">
             <canvas id="preview"></canvas>
@@ -997,7 +1002,6 @@
   let copiedQuad = null;
   let fourPointMode = false;
   let fourPointTemp = [];
-  let draggingCorner = -1;
   let comparing = false;
   let renderPending = false;
 
@@ -1037,12 +1041,30 @@
     } catch {}
   }
 
+  // 기준 영역: 1번 페이지의 영역을 비율로 환산해 '개별 설정'이 아닌 모든 페이지에 적용
+  function syncFollowers() {
+    if (items.length < 2) return;
+    const b = items[0];
+    for (let i = 1; i < items.length; i++) {
+      const it = items[i];
+      if (it.custom) continue;
+      it.quad = b.quad.map(p => ({ x: p.x / b.w * it.w, y: p.y / b.h * it.h }));
+    }
+  }
+  // 1번이 아닌 페이지를 직접 수정하면 개별 설정으로 전환
+  function markCustom(it) {
+    if (!it || items[0] === it || it.custom) return;
+    it.custom = true;
+    renderStackList();
+  }
+
   // Undo snapshot
   function pushUndo() {
     if (activeIndex < 0 || !items[activeIndex]) return;
     const it = items[activeIndex];
     undoStack.push({
       id: it.id,
+      custom: !!it.custom,
       quad: it.quad.map(p => ({ ...p })),
       settings: { ...settings }
     });
@@ -1058,6 +1080,7 @@
     const idx = items.findIndex(x => x.id === snap.id);
     if (idx >= 0) {
       items[idx].quad = snap.quad;
+      items[idx].custom = snap.custom;
       activeIndex = idx;
     }
     settings = { ...settings, ...snap.settings };
@@ -1198,12 +1221,26 @@
       }
     });
 
+    let lastFire = 0;
+    function fireAction() {
+      const now = performance.now();
+      if (now - lastFire < 400) return; // pointerup + click 중복 방지
+      lastFire = now;
+      el.classList.add('flash');
+      setTimeout(() => el.classList.remove('flash'), 180);
+      try { if (onAction) onAction(); } catch (err) { console.error(err); toast('실행 오류: ' + err.message); }
+    }
     el.addEventListener('pointerup', e => {
       el.classList.remove('active');
       if (el.hasPointerCapture(e.pointerId)) {
         el.releasePointerCapture(e.pointerId);
       }
+      if (type === 'action') {
+        const r = el.getBoundingClientRect();
+        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) fireAction();
+      }
     });
+    el.addEventListener('pointercancel', () => el.classList.remove('active'));
 
     // Single click: action or cycle next option
     el.addEventListener('click', () => {
@@ -1212,7 +1249,7 @@
         return;
       }
       if (type === 'action') {
-        if (onAction) onAction();
+        fireAction();
       } else if (type === 'option') {
         const idx = options.findIndex(o => o.value === getValue());
         const next = options[(idx + 1) % options.length];
@@ -1246,7 +1283,7 @@
       if (type === 'action') {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          if (onAction) onAction();
+          fireAction();
         }
         return;
       }
@@ -1308,7 +1345,9 @@
         if (!currentItem()) return;
         fourPointMode = true;
         fourPointTemp = [];
-        $('quadHint').textContent = '좌상→우상→우하→좌하 클릭 (0/4)';
+        $('quadHint').textContent = '4개 꼭짓점을 차례로 클릭 (0/4) · Esc 취소';
+        previewCanvas.style.cursor = 'crosshair';
+        drawPreview();
         toast('원본 화면에서 4개의 꼭짓점을 클릭하세요');
       }
     });
@@ -1321,9 +1360,10 @@
         const it = currentItem();
         if (!it) return;
         pushUndo();
+        markCustom(it);
         it.quad = defaultQuad(it.w, it.h);
         fourPointMode = false;
-        $('quadHint').textContent = '꼭짓점을 드래그하세요';
+        $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요';
         drawPreview();
         scheduleProcess();
         toast('영역이 초기화되었습니다');
@@ -1331,30 +1371,34 @@
     });
     createKnob({
       parent: rParent,
-      label: '기준 복원',
+      label: '개별 해제',
       type: 'action',
       icon: '⌖',
       onAction: () => {
-        settings.rotation = 0;
-        saveSettings();
-        refreshAllKnobs();
+        const it = currentItem();
+        if (!it) return;
+        if (items[0] === it) { toast('1번 페이지는 기준 영역입니다'); return; }
+        if (!it.custom) { toast('이미 기준 영역을 따르고 있습니다'); return; }
+        pushUndo();
+        it.custom = false;
+        renderStackList();
+        drawPreview();
         scheduleProcess();
-        toast('기울기 기준 복원');
+        toast('개별 설정을 해제하고 1번 페이지 기준을 따릅니다');
       }
     });
     createKnob({
       parent: rParent,
-      label: '개별 해제',
+      label: '전체 적용',
       type: 'action',
-      icon: '✕',
+      icon: '⇉',
       onAction: () => {
-        const it = currentItem();
-        if (!it) return;
-        pushUndo();
-        it.quad = defaultQuad(it.w, it.h, 0);
+        if (items.length < 2) { toast('적용할 다른 페이지가 없습니다'); return; }
+        items.forEach(x => { x.custom = false; });
+        renderStackList();
         drawPreview();
         scheduleProcess();
-        toast('전체 영역으로 해제되었습니다');
+        toast('모든 페이지에 1번 페이지 영역을 적용했습니다');
       }
     });
     createKnob({
@@ -1559,6 +1603,7 @@
       return;
     }
     pushUndo();
+    markCustom(it);
     it.quad = copiedQuad.map(p => ({ x: p.x * it.w, y: p.y * it.h }));
     drawPreview();
     scheduleProcess();
@@ -1579,11 +1624,13 @@
 
   // File Import (Images + PDF)
   // ZIP 안의 이미지/PDF를 File 객체로 풀어냄
+  // 이미지가 아닌 것이 확실한 파일만 제외 (그 외는 모두 이미지로 읽기를 시도)
+  const SKIP_RE = /\.(txt|json|md|csv|xml|html?|js|css|ini|log|db|lnk|url|docx?|xlsx?|pptx?|hwp|hwpx|mp[34]|mov|avi|mkv|wav|flac|exe|dll|bat|py|pyw|psd|ai|rar|7z|tar|gz)$/i;
   const IMG_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|ico|avif|tiff?|heic|heif)$/i;
   const MIME_BY_EXT = {
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
     bmp: 'image/bmp', svg: 'image/svg+xml', ico: 'image/x-icon', avif: 'image/avif',
-    tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf'
+    jfif: 'image/jpeg', jpe: 'image/jpeg', pjpeg: 'image/jpeg', apng: 'image/png', tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf'
   };
 
   const isZipFile = f => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed' || f.type === 'application/x-zip';
@@ -1595,21 +1642,94 @@
     return Array.from(bytes, b => String.fromCharCode(b)).join('');
   }
 
+  // ---- 내장 ZIP 해독기: vendor/jszip.min.js가 없어도 동작 (브라우저 내장 DecompressionStream 사용) ----
+  async function inflateRaw(bytes) {
+    const ds = new DecompressionStream('deflate-raw');
+    const stream = new Blob([bytes]).stream().pipeThrough(ds);
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  async function readZipNative(file) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const dv = new DataView(buf.buffer);
+    // End of central directory 찾기
+    let eocd = -1;
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65557); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('ZIP 형식이 아닙니다');
+    const count = dv.getUint16(eocd + 10, true);
+    let ptr = dv.getUint32(eocd + 16, true);
+    const entries = [];
+    for (let n = 0; n < count; n++) {
+      if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+      const flags = dv.getUint16(ptr + 8, true);
+      const method = dv.getUint16(ptr + 10, true);
+      const dosTime = dv.getUint16(ptr + 12, true);
+      const dosDate = dv.getUint16(ptr + 14, true);
+      const csize = dv.getUint32(ptr + 20, true);
+      const nlen = dv.getUint16(ptr + 28, true);
+      const elen = dv.getUint16(ptr + 30, true);
+      const clen = dv.getUint16(ptr + 32, true);
+      const lho = dv.getUint32(ptr + 42, true);
+      const nameBytes = buf.subarray(ptr + 46, ptr + 46 + nlen);
+      let name;
+      if (flags & 0x800) name = new TextDecoder('utf-8').decode(nameBytes);
+      else name = decodeZipName(nameBytes);
+      const date = new Date(((dosDate >> 9) & 127) + 1980, ((dosDate >> 5) & 15) - 1, dosDate & 31,
+        (dosTime >> 11) & 31, (dosTime >> 5) & 63, (dosTime & 31) * 2);
+      entries.push({ name, flags, method, csize, lho, date });
+      ptr += 46 + nlen + elen + clen;
+    }
+    return {
+      entries,
+      async read(e) {
+        if (e.flags & 1) throw new Error('암호가 걸린 ZIP');
+        const p = e.lho;
+        const nlen = dv.getUint16(p + 26, true);
+        const elen = dv.getUint16(p + 28, true);
+        const start = p + 30 + nlen + elen;
+        const raw = buf.subarray(start, start + e.csize);
+        if (e.method === 0) return raw.slice();
+        if (e.method === 8) return await inflateRaw(raw);
+        throw new Error('지원하지 않는 압축 방식(' + e.method + ')');
+      }
+    };
+  }
+
   // ZIP 안의 이미지/PDF(중첩 ZIP 포함)를 File 객체로 풀어냄
   async function extractZip(file, depth = 0) {
-    if (!window.JSZip) {
-      toast('ZIP 라이브러리를 불러오지 못했습니다');
-      return [];
+    // 1순위: 내장 해독기(DecompressionStream) / 2순위: JSZip
+    let list = null; // [{ path, date, getBlob() }]
+    if (typeof DecompressionStream !== 'undefined') {
+      try {
+        const z = await readZipNative(file);
+        list = z.entries
+          .filter(e => !e.name.endsWith('/'))
+          .map(e => ({ path: e.name, date: e.date, getBlob: async () => new Blob([await z.read(e)]) }));
+      } catch (err) {
+        console.warn('내장 ZIP 해독 실패, JSZip으로 재시도:', err);
+      }
     }
-    const zip = await JSZip.loadAsync(file, { decodeFileName: decodeZipName });
+    if (!list) {
+      if (!window.JSZip) throw new Error('ZIP을 읽을 수 없습니다 (vendor/jszip.min.js 없음, 브라우저 미지원)');
+      const zip = await JSZip.loadAsync(file, { decodeFileName: decodeZipName });
+      list = [];
+      zip.forEach((path, entry) => {
+        if (entry.dir) return;
+        list.push({ path, date: entry.date, getBlob: () => entry.async('blob') });
+      });
+    }
+
     const entries = [];
-    zip.forEach((path, entry) => {
-      if (entry.dir) return;
+    list.forEach(it => {
+      const path = it.path.replace(/\\/g, '/');
       const base = path.split('/').pop();
       if (!base || base.startsWith('.') || path.startsWith('__MACOSX/') || path.includes('/__MACOSX/')) return;
       const isZip = /\.zip$/i.test(base);
-      if (!IMG_EXT_RE.test(base) && !/\.pdf$/i.test(base) && !(isZip && depth < 3)) return;
-      entries.push({ path, base, entry, isZip });
+      if (SKIP_RE.test(base) || /^thumbs\.db$/i.test(base)) return;
+      if (isZip && depth >= 3) return;
+      entries.push({ path, base, isZip, date: it.date, getBlob: it.getBlob });
     });
     entries.sort((a, b) => a.path.localeCompare(b.path, 'ko', { numeric: true }));
 
@@ -1618,10 +1738,10 @@
     entries.forEach(e => { nameCount[e.base] = (nameCount[e.base] || 0) + 1; });
 
     const out = [];
-    for (const { path, base, entry, isZip } of entries) {
+    for (const { path, base, isZip, date, getBlob } of entries) {
       const ext = base.split('.').pop().toLowerCase();
-      const data = await entry.async('blob');
-      const t = entry.date ? entry.date.getTime() : Date.now();
+      const data = await getBlob();
+      const t = date ? date.getTime() : Date.now();
       if (isZip) {
         try {
           const innerFile = new File([data], base, { type: 'application/zip', lastModified: t });
@@ -1643,8 +1763,13 @@
   }
 
   async function handleFiles(fileList) {
+    try { await handleFilesInner(fileList); }
+    catch (err) { console.error(err); toast('불러오기 오류: ' + (err && err.message ? err.message : err)); }
+  }
+
+  async function handleFilesInner(fileList) {
     let files = Array.from(fileList || []).filter(f => !f.name.startsWith('.'));
-    if (!files.length) return;
+    if (!files.length) { toast('불러올 파일이 없습니다'); return; }
 
     // ZIP 확장 (파일 / 폴더 안의 ZIP 모두)
     if (files.some(isZipFile)) {
@@ -1658,7 +1783,7 @@
             expanded.push(...inner);
           } catch (err) {
             console.error(err);
-            toast(`ZIP 읽기 실패: ${f.name} (손상되었거나 암호가 걸린 파일)`);
+            toast(`ZIP 읽기 실패: ${f.name} — ${err && err.message ? err.message : '손상되었거나 암호가 걸린 파일'}`);
           }
         } else {
           expanded.push(f);
@@ -1669,6 +1794,7 @@
     }
 
     let added = 0;
+    const failed = [];
     for (const file of files) {
       const lower = file.name.toLowerCase();
       if (file.type === 'application/pdf' || lower.endsWith('.pdf')) {
@@ -1679,16 +1805,18 @@
           console.error(err);
           toast(`PDF 읽기 실패: ${file.name}`);
         }
-      } else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg|ico|avif|tiff?|heic|heif)$/i.test(lower)) {
+      } else if (isReadableName(file.name) && file.size !== 0) {
+        // 확장자와 상관없이 이미지로 읽기를 시도, 실패한 파일은 건너뜀
         try {
           await loadImageFile(file);
           added++;
         } catch (err) {
           console.error(err);
-          toast(`이미지 읽기 실패: ${file.name}`);
+          failed.push(file.name);
         }
       }
     }
+    if (failed.length) toast(`읽지 못한 파일 ${failed.length}개: ${failed.slice(0, 2).join(', ')}${failed.length > 2 ? ' 외' : ''}`);
 
     if (added > 0) {
       sortItems();
@@ -1723,9 +1851,23 @@
         });
         resolve();
       };
-      img.onerror = () => {
+      img.onerror = async () => {
         URL.revokeObjectURL(url);
-        reject(new Error('Image load failed'));
+        try {
+          const bmp = await createImageBitmap(file);
+          const c = document.createElement('canvas');
+          c.width = bmp.width; c.height = bmp.height;
+          c.getContext('2d').drawImage(bmp, 0, 0);
+          items.push({
+            id: Math.random().toString(36).slice(2) + Date.now().toString(36),
+            name: file.name, createdAt: file.lastModified || Date.now(),
+            srcCanvas: c, thumbUrl: c.toDataURL('image/jpeg', 0.5),
+            w: c.width, h: c.height, quad: defaultQuad(c.width, c.height)
+          });
+          resolve();
+        } catch (e) {
+          reject(new Error('Image load failed'));
+        }
       };
       img.src = url;
     });
@@ -1784,6 +1926,7 @@
       card.innerHTML = `
         <div class="thumb-img-wrap"><img src="${it.thumbUrl}" alt="${it.name}"></div>
         <div class="thumb-name">${it.name}</div>
+        ${idx === 0 ? '<span class="thumb-badge">기준</span>' : (it.custom ? '<span class="thumb-badge custom">개별</span>' : '')}
         <button class="thumb-del" title="삭제">×</button>
       `;
       card.addEventListener('click', e => {
@@ -1811,6 +1954,7 @@
   let previewOffsetY = 0;
 
   function drawPreview() {
+    syncFollowers();
     const wrap = $('previewWrap');
     const cw = wrap.clientWidth || 400;
     const ch = wrap.clientHeight || 400;
@@ -1827,6 +1971,12 @@
       return;
     }
 
+    if (!fourPointMode) {
+      const idx0 = items.indexOf(it);
+      $('quadHint').textContent = idx0 === 0 ? '기준 페이지 · 수정하면 다른 페이지에 적용'
+        : it.custom ? '개별 설정 중 · 기준 따르기는 [개별 해제]'
+        : '기준 따름 · 수정하면 이 페이지만 개별 설정';
+    }
     const scale = Math.min((cw - 8) / it.w, (ch - 8) / it.h);
     previewScale = scale;
     const dw = it.w * scale;
@@ -1836,24 +1986,60 @@
 
     pCtx.drawImage(it.srcCanvas, previewOffsetX, previewOffsetY, dw, dh);
 
-    const pts = (fourPointMode && fourPointTemp.length > 0 ? fourPointTemp : it.quad)
-      .map(p => ({ x: previewOffsetX + p.x * scale, y: previewOffsetY + p.y * scale }));
+    const toScr = p => ({ x: previewOffsetX + p.x * scale, y: previewOffsetY + p.y * scale });
 
-    if (pts.length === 4) {
-      pCtx.save();
-      pCtx.beginPath();
-      pCtx.moveTo(pts[0].x, pts[0].y);
-      pts.slice(1).forEach(p => pCtx.lineTo(p.x, p.y));
-      pCtx.closePath();
-      pCtx.fillStyle = 'rgba(0, 168, 255, 0.14)';
-      pCtx.fill();
-      pCtx.strokeStyle = '#19e0ff';
-      pCtx.lineWidth = 2;
-      pCtx.stroke();
-      pCtx.restore();
+    if (fourPointMode) {
+      // 4점 지정 중: 화면을 살짝 어둡게 하고 찍은 점을 순서대로 연결해서 표시
+      pCtx.fillStyle = 'rgba(0,0,0,0.35)';
+      pCtx.fillRect(previewOffsetX, previewOffsetY, dw, dh);
+      const tp = fourPointTemp.map(toScr);
+      if (tp.length > 1) {
+        pCtx.beginPath();
+        pCtx.moveTo(tp[0].x, tp[0].y);
+        tp.slice(1).forEach(p => pCtx.lineTo(p.x, p.y));
+        pCtx.strokeStyle = '#19e0ff';
+        pCtx.lineWidth = 2;
+        pCtx.stroke();
+      }
+      tp.forEach((p, idx) => {
+        pCtx.beginPath();
+        pCtx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+        pCtx.fillStyle = '#00a8ff';
+        pCtx.fill();
+        pCtx.strokeStyle = '#fff';
+        pCtx.lineWidth = 2;
+        pCtx.stroke();
+        pCtx.fillStyle = '#fff';
+        pCtx.font = 'bold 11px sans-serif';
+        pCtx.textAlign = 'center';
+        pCtx.textBaseline = 'middle';
+        pCtx.fillText(String(idx + 1), p.x, p.y);
+      });
+      return;
     }
 
-    pts.forEach((p, idx) => {
+    const pts = it.quad.map(toScr);
+
+    pCtx.save();
+    pCtx.beginPath();
+    pCtx.moveTo(pts[0].x, pts[0].y);
+    pts.slice(1).forEach(p => pCtx.lineTo(p.x, p.y));
+    pCtx.closePath();
+    pCtx.fillStyle = 'rgba(0, 168, 255, 0.14)';
+    pCtx.fill();
+    pCtx.strokeStyle = '#19e0ff';
+    pCtx.lineWidth = 2;
+    pCtx.stroke();
+    pCtx.restore();
+
+    // 변 중점 핸들 (변을 잡아 크기 조절)
+    for (let i = 0; i < 4; i++) {
+      const a = pts[i], b = pts[(i + 1) % 4];
+      pCtx.fillStyle = '#19e0ff';
+      pCtx.fillRect((a.x + b.x) / 2 - 4, (a.y + b.y) / 2 - 4, 8, 8);
+    }
+
+    pts.forEach(p => {
       pCtx.beginPath();
       pCtx.arc(p.x, p.y, 7, 0, Math.PI * 2);
       pCtx.fillStyle = '#00a8ff';
@@ -1871,6 +2057,62 @@
     return { x, y };
   }
 
+  // 4점 지정 시 클릭 순서와 상관없이 좌상→우상→우하→좌하로 정렬
+  function orderQuad(pts) {
+    const cx = pts.reduce((a, p) => a + p.x, 0) / 4;
+    const cy = pts.reduce((a, p) => a + p.y, 0) / 4;
+    const sorted = pts.slice().sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+    // atan2 오름차순 = 화면상 시계방향(좌상 근처에서 시작하도록 회전)
+    let start = 0, best = Infinity;
+    sorted.forEach((p, i) => { const d = p.x + p.y; if (d < best) { best = d; start = i; } });
+    return sorted.slice(start).concat(sorted.slice(0, start)).map(p => ({ x: p.x, y: p.y }));
+  }
+
+  function distToSeg(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    let t = l2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  }
+
+  function pointInQuad(p, q) {
+    let inside = false;
+    for (let i = 0, j = 3; i < 4; j = i++) {
+      if (((q[i].y > p.y) !== (q[j].y > p.y)) &&
+          (p.x < (q[j].x - q[i].x) * (p.y - q[i].y) / (q[j].y - q[i].y) + q[i].x)) inside = !inside;
+    }
+    return inside;
+  }
+
+  // 어디를 잡았는지: 꼭짓점 > 변 > 면(내부)
+  function hitTest(it, pt) {
+    const q = it.quad;
+    const rC = 18 / previewScale;
+    const rE = 12 / previewScale;
+    let best = -1, bestD = Infinity;
+    q.forEach((p, i) => {
+      const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+      if (d < rC && d < bestD) { bestD = d; best = i; }
+    });
+    if (best >= 0) return { mode: 'corner', idx: best };
+    let eBest = -1, eD = Infinity;
+    for (let i = 0; i < 4; i++) {
+      const d = distToSeg(pt, q[i], q[(i + 1) % 4]);
+      if (d < rE && d < eD) { eD = d; eBest = i; }
+    }
+    if (eBest >= 0) return { mode: 'edge', idx: eBest };
+    if (pointInQuad(pt, q)) return { mode: 'move' };
+    return null;
+  }
+
+  let dragState = null;
+
+  function edgeCursor(it, idx) {
+    const a = it.quad[idx], b = it.quad[(idx + 1) % 4];
+    return Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? 'ns-resize' : 'ew-resize';
+  }
+
   previewCanvas.addEventListener('pointerdown', e => {
     const it = currentItem();
     if (!it) return;
@@ -1883,54 +2125,91 @@
       });
       if (fourPointTemp.length === 4) {
         pushUndo();
-        it.quad = fourPointTemp;
+        markCustom(it);
+        it.quad = orderQuad(fourPointTemp);
         fourPointMode = false;
         fourPointTemp = [];
-        $('quadHint').textContent = '꼭짓점을 드래그하세요';
+        previewCanvas.style.cursor = '';
+        $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요';
         scheduleProcess();
       } else {
-        $('quadHint').textContent = `좌상→우상→우하→좌하 클릭 (${fourPointTemp.length}/4)`;
+        $('quadHint').textContent = `4개 꼭짓점을 차례로 클릭 (${fourPointTemp.length}/4) · Esc 취소`;
       }
       drawPreview();
       return;
     }
 
-    const hitRadius = 18 / previewScale;
-    let best = -1;
-    let bestD = Infinity;
-    it.quad.forEach((p, i) => {
-      const d = Math.hypot(p.x - pt.x, p.y - pt.y);
-      if (d < hitRadius && d < bestD) {
-        bestD = d;
-        best = i;
-      }
-    });
-    if (best >= 0) {
-      pushUndo();
-      draggingCorner = best;
-      previewCanvas.setPointerCapture(e.pointerId);
-    }
+    const hit = hitTest(it, pt);
+    if (!hit) return;
+    pushUndo();
+    markCustom(it);
+    dragState = { ...hit, start: pt, quad0: it.quad.map(p => ({ ...p })) };
+    previewCanvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
   });
 
   previewCanvas.addEventListener('pointermove', e => {
-    if (draggingCorner < 0) return;
     const it = currentItem();
     if (!it) return;
     const pt = canvasToImageCoords(e);
-    it.quad[draggingCorner] = {
-      x: Math.max(0, Math.min(it.w, pt.x)),
-      y: Math.max(0, Math.min(it.h, pt.y))
-    };
+
+    // 드래그 중이 아니면 커서만 갱신
+    if (!dragState) {
+      if (fourPointMode) return;
+      const hit = hitTest(it, pt);
+      previewCanvas.style.cursor = !hit ? '' : hit.mode === 'corner' ? 'pointer' : hit.mode === 'edge' ? edgeCursor(it, hit.idx) : 'move';
+      return;
+    }
+
+    const q0 = dragState.quad0;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    let dx = pt.x - dragState.start.x;
+    let dy = pt.y - dragState.start.y;
+
+    if (dragState.mode === 'corner') {
+      it.quad[dragState.idx] = { x: clamp(q0[dragState.idx].x + dx, 0, it.w), y: clamp(q0[dragState.idx].y + dy, 0, it.h) };
+    } else {
+      let ids = [0, 1, 2, 3];
+      if (dragState.mode === 'edge') {
+        const i = dragState.idx, j = (i + 1) % 4;
+        ids = [i, j];
+        // 변에 수직인 방향으로만 이동 (가로변→세로 크기, 세로변→가로 크기)
+        const a = q0[i], b = q0[j];
+        const ex = b.x - a.x, ey = b.y - a.y;
+        const len = Math.hypot(ex, ey) || 1;
+        const nx = -ey / len, ny = ex / len;
+        const k = dx * nx + dy * ny;
+        dx = nx * k; dy = ny * k;
+      }
+      // 이미지 밖으로 나가지 않도록 이동량 제한
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      ids.forEach(n => { minX = Math.min(minX, q0[n].x); maxX = Math.max(maxX, q0[n].x); minY = Math.min(minY, q0[n].y); maxY = Math.max(maxY, q0[n].y); });
+      dx = clamp(dx, -minX, it.w - maxX);
+      dy = clamp(dy, -minY, it.h - maxY);
+      ids.forEach(n => { it.quad[n] = { x: q0[n].x + dx, y: q0[n].y + dy }; });
+    }
     drawPreview();
     scheduleProcess();
   });
 
-  previewCanvas.addEventListener('pointerup', e => {
-    if (draggingCorner >= 0) {
-      draggingCorner = -1;
-      if (previewCanvas.hasPointerCapture(e.pointerId)) {
-        previewCanvas.releasePointerCapture(e.pointerId);
-      }
+  function endDrag(e) {
+    if (!dragState) return;
+    dragState = null;
+    if (previewCanvas.hasPointerCapture && previewCanvas.hasPointerCapture(e.pointerId)) {
+      previewCanvas.releasePointerCapture(e.pointerId);
+    }
+  }
+  previewCanvas.addEventListener('pointerup', endDrag);
+  previewCanvas.addEventListener('pointercancel', endDrag);
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && fourPointMode) {
+      fourPointMode = false;
+      fourPointTemp = [];
+      previewCanvas.style.cursor = '';
+      $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요';
+      drawPreview();
+      toast('4점 지정 취소');
     }
   });
 
@@ -1945,6 +2224,7 @@
   }
 
   function computeOutputCanvas(it, forExport = false) {
+    syncFollowers();
     const q = it.quad;
     const wTop = Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y);
     const wBot = Math.hypot(q[2].x - q[3].x, q[2].y - q[3].y);
@@ -2358,16 +2638,20 @@
   $('btnOpenFolder').addEventListener('click', async () => {
     if (window.showDirectoryPicker) {
       try {
-        const dir = await window.showDirectoryPicker();
-        toast('폴더 읽는 중...');
+        const dirHandle = await window.showDirectoryPicker();
         const files = [];
-        await collectDirHandle(dir, files);
-        if (!files.length) { toast('폴더에 이미지/PDF/ZIP이 없습니다'); return; }
-        handleFiles(files);
+        toast('폴더 읽는 중...');
+        await collectDirHandle(dirHandle, files);
+        if (!files.length) {
+          toast('폴더에 읽을 수 있는 이미지/PDF/ZIP 파일이 없습니다');
+          return;
+        }
+        toast(`폴더에서 ${files.length}개 파일 발견, 읽는 중...`);
+        await handleFiles(files);
         return;
       } catch (err) {
-        if (err && err.name === 'AbortError') return;
-        console.error(err); // fall through to <input webkitdirectory>
+        if (err && err.name === 'AbortError') return; // 사용자가 취소함
+        console.warn('showDirectoryPicker 실패, 기본 폴더 입력으로 전환:', err);
       }
     }
     $('folderInput').click();
@@ -2377,10 +2661,11 @@
     // 폴더 선택: 하위 폴더 파일 중 읽을 수 있는 것만 (이미지/PDF/ZIP)
     const fl = Array.from(e.target.files || []).filter(f => {
       const rel = f.webkitRelativePath || f.name;
-      return !/(^|\/)(\.|__MACOSX)/.test(rel) && isReadableName(f.name);
+      return !/(^|\/)__MACOSX\//.test(rel) && isReadableName(f.name);
     });
     e.target.value = '';
-    if (!fl.length) { toast('폴더에 이미지/PDF/ZIP이 없습니다'); return; }
+    if (!fl.length) { toast('폴더에 읽을 수 있는 파일이 없습니다'); return; }
+    toast(`폴더에서 ${fl.length}개 파일 발견, 읽는 중...`);
     handleFiles(fl);
   });
   $('btnUndo').addEventListener('click', undo);
@@ -2416,10 +2701,11 @@
     const it = currentItem();
     if (it) {
       pushUndo();
+      markCustom(it);
       it.quad = defaultQuad(it.w, it.h);
     }
     fourPointMode = false;
-    $('quadHint').textContent = '꼭짓점을 드래그하세요';
+    $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요';
     refreshAllKnobs();
     drawPreview();
     scheduleProcess();
@@ -2453,9 +2739,8 @@
   });
 
   // 폴더 읽기 헬퍼 (하위 폴더 포함)
-  const READABLE_RE = /\.(png|jpe?g|webp|gif|bmp|svg|ico|avif|tiff?|heic|heif|pdf|zip)$/i;
   function isReadableName(name) {
-    return !!name && !name.startsWith('.') && READABLE_RE.test(name);
+    return !!name && !name.startsWith('.') && !SKIP_RE.test(name) && !/^thumbs\.db$/i.test(name);
   }
 
   async function collectDirHandle(dirHandle, out) {
