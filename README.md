@@ -1,20 +1,18 @@
-# 사진 일괄 변형 · A4 스캔 편집기 (PWA)
+# stack editor (PWA)
+
+사진/PDF 스택 원근 보정 · 크롭 · 출력(PNG/PDF/ICO) 편집기. 설치형 웹앱(PWA)이며 오프라인에서도 동작합니다.
 
 ## GitHub Pages 배포
-1. GitHub에서 새 저장소를 만듭니다. (무료 계정은 Public)
-2. 압축을 푼 뒤 **안의 파일과 `icons` 폴더**를 저장소 최상위에 업로드합니다.
-   (Add file → Upload files → 끌어다 놓기 → Commit changes)
-3. Settings → Pages → Source: **Deploy from a branch** → `main` / `(root)` → Save
-4. 잠시 후 `https://<아이디>.github.io/<저장소이름>/` 으로 접속합니다.
+1. 이 폴더의 모든 파일을 저장소 루트에 업로드 (폴더 구조 유지)
+2. 저장소 **Settings → Pages → Branch: main / (root)** 저장
+3. `https://<계정>.github.io/<저장소>/` 접속
+4. 설치: 안드로이드/PC 크롬 → 주소창의 설치 아이콘 또는 메뉴 → "앱 설치", iOS 사파리 → 공유 → "홈 화면에 추가"
 
-## 설치
-- PC Chrome·Edge: 주소창의 설치 아이콘 클릭
-- Android Chrome: 메뉴(⋮) → 앱 설치 또는 홈 화면에 추가
-- iPhone·iPad Safari: 공유 → 홈 화면에 추가
+## 구성
+- index.html — 앱 본체
+- manifest.webmanifest — 앱 이름·아이콘·표시 설정
+- sw.js — 오프라인 캐시 (수정 배포 시 `CACHE` 버전 문자열을 올릴 것)
+- vendor/ — pdf.js 3.11.174 (오프라인 PDF 지원)
+- icons/ — 192 / 512 / maskable 512 / apple-touch 180 / favicon 32
 
-## 업데이트
-`index.html`을 바꾸면 `sw.js`의 `v1`을 `v2`처럼 올려서 함께 커밋합니다.
-
-## 참고
-- 처음 한 번은 인터넷 연결 상태에서 열어야 합니다.
-- 일부 PDF의 글꼴 데이터는 CDN에서 받으며, 한 번 받은 것만 오프라인에서 쓸 수 있습니다.
+※ 서비스 워커는 https 또는 localhost에서만 동작합니다. 파일을 직접 열면(file://) 일반 웹페이지로만 작동합니다.

@@ -1,12 +1,13 @@
 {
-  "id": "./",
-  "name": "사진 일괄 변형 · A4 스캔 편집기",
-  "short_name": "스캔편집기",
-  "description": "4점 영역 지정, 자동 수평, 흑백·밝기 보정, A4 PDF·ZIP 저장",
+  "name": "Stack Editor",
+  "short_name": "stack editor",
+  "description": "사진 스택 원근 보정 · 크롭 · 출력 편집기",
   "lang": "ko",
-  "start_url": "./",
+  "id": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#12141a",
   "theme_color": "#12141a",
   "icons": [

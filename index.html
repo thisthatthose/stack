@@ -2,11 +2,19 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>stack editor</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<meta name="theme-color" content="#12141a">
+<meta name="description" content="사진 스택 원근 보정 · 크롭 · 출력 편집기">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="stack editor">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="./vendor/pdf.min.js"></script>
 <style>
   :root {
     --bg: #12141a;
@@ -45,18 +53,21 @@
     display: flex;
     flex-direction: column;
     height: 100vh;
+    height: 100dvh;
     width: 100vw;
   }
 
   /* Header */
   header {
-    height: 52px;
+    height: calc(52px + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
     background: var(--panel);
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 14px;
+    padding-left: max(14px, env(safe-area-inset-left, 0px));
+    padding-right: max(14px, env(safe-area-inset-right, 0px));
     gap: 10px;
     flex-shrink: 0;
   }
@@ -88,11 +99,31 @@
     color: var(--text);
   }
 
+  .brand { flex: 0 0 auto; }
+
   .hdr-actions {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: nowrap;
+    min-width: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+
+  .hdr-actions button { flex: 0 0 auto; }
+
+  /* Mobile: header must never clip the 출력 button */
+  @media (max-width: 640px) {
+    header { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); gap: 6px; }
+    .brand h1 { display: none; }
+    .hdr-actions { gap: 4px; }
+    .hdr-actions button { padding: 6px 8px; font-size: 11px; gap: 3px; }
+  }
+  @media (max-width: 380px) {
+    .brand { display: none; }
+    .hdr-actions { justify-content: space-between; width: 100%; }
+    .hdr-actions button { padding: 6px 6px; font-size: 10.5px; }
   }
 
   button, .btn {
@@ -147,12 +178,13 @@
     display: grid;
     grid-template-columns: 1fr clamp(300px, 34vw, 440px);
     min-height: 0;
-    height: calc(100vh - 52px);
+    height: calc(100dvh - 52px - env(safe-area-inset-top, 0px));
     overflow: hidden;
   }
 
   /* Stack Strip (Directly below display window & transport bar) */
   .stack-strip {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--panel);
     border-top: 1px solid var(--border);
     display: flex;
@@ -619,7 +651,7 @@
   @media (orientation: landscape) and (min-width: 901px) {
     .workspace {
       grid-template-columns: minmax(0, 1fr) clamp(300px, 34vw, 440px);
-      height: calc(100vh - 52px);
+      height: calc(100dvh - 52px - env(safe-area-inset-top, 0px));
     }
     /* 미리보기(원본) 창이 남는 공간을 모두 사용 */
     .canvas-grid {
@@ -666,7 +698,7 @@
     .stage {
       order: 1;
       position: sticky;
-      top: 52px;
+      top: calc(52px + env(safe-area-inset-top, 0px));
       z-index: 20;
       background: #101218;
       border-bottom: 1px solid var(--border);
@@ -845,7 +877,7 @@
 
   // Configure PDF.js worker
   if (window.pdfjsLib) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
   }
 
   const STORAGE_KEY = 'stack_editor_settings_v1';
@@ -2216,6 +2248,13 @@
     });
     ro.observe($('previewWrap'));
     ro.observe($('resultWrap'));
+  }
+
+  // PWA: service worker
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
   }
 
   // Init
