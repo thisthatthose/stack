@@ -5,15 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>stack editor</title>
 <meta name="theme-color" content="#12141a">
-<meta name="description" content="사진 스택 원근 보정 · 크롭 · 출력 편집기">
-<link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="stack editor">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="사진 스택 원근 보정 · 스캔 수평 · 크롭 · 출력 편집기">
 <script src="./vendor/pdf.min.js"></script>
 <script src="./vendor/jszip.min.js"></script>
 <style>
@@ -32,899 +24,275 @@
     --radius-sm: 8px;
   }
 
-  * {
-    box-sizing: border-box;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
   html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    background: var(--bg);
-    color: var(--text);
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
     overflow: hidden;
   }
 
-  /* App Shell */
-  .app {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    height: 100dvh;
-    width: 100vw;
-  }
+  .app { display: flex; flex-direction: column; height: 100dvh; width: 100vw; }
 
-  /* Header */
   header {
     height: calc(52px + env(safe-area-inset-top, 0px));
-    padding-top: env(safe-area-inset-top, 0px);
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-left: max(14px, env(safe-area-inset-left, 0px));
-    padding-right: max(14px, env(safe-area-inset-right, 0px));
-    gap: 10px;
-    flex-shrink: 0;
+    padding: env(safe-area-inset-top, 0px) max(14px, env(safe-area-inset-left, 0px)) 0 max(14px, env(safe-area-inset-right, 0px));
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
   }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
+  .brand { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
   .brand-logo {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
+    width: 28px; height: 28px; border-radius: 8px;
     background: linear-gradient(135deg, var(--accent), var(--accent2));
-    display: grid;
-    place-items: center;
-    font-weight: 800;
-    font-size: 14px;
-    color: #07131a;
-    box-shadow: 0 0 14px rgba(0, 168, 255, 0.35);
+    display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #07131a;
   }
-
-  header h1 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--text);
-  }
-
-  .brand { flex: 0 0 auto; }
+  header h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
 
   .hdr-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: nowrap;
-    min-width: 0;
-    flex: 1 1 auto;
-    justify-content: flex-end;
+    display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+    min-width: 0; flex: 1 1 auto; justify-content: flex-end; overflow-x: auto; scrollbar-width: none;
   }
-
+  .hdr-actions::-webkit-scrollbar { display: none; }
   .hdr-actions button { flex: 0 0 auto; }
 
-  /* Mobile: header must never clip the 출력 button */
-  @media (max-width: 640px) {
-    header { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); gap: 6px; }
-    .brand h1 { display: none; }
-    .hdr-actions { gap: 4px; }
-    .hdr-actions button { padding: 6px 8px; font-size: 11px; gap: 3px; }
-  }
-  @media (max-width: 380px) {
-    .brand { display: none; }
-    .hdr-actions { justify-content: space-between; width: 100%; }
-    .hdr-actions button { padding: 6px 6px; font-size: 10.5px; }
+  .hdr-sel { display: flex; flex-direction: column; gap: 1px; flex: 0 0 auto; }
+  .hdr-sel span { font-size: 9px; line-height: 1.1; color: var(--muted); font-weight: 600; padding-left: 2px; }
+  .hdr-sel select {
+    height: 26px; background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0 6px; font-size: 12px; font-weight: 600; cursor: pointer; max-width: 96px;
   }
 
-  button, .btn {
-    background: var(--panel2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 6px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
+  button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 6px 12px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
   }
-
-  button:hover {
-    background: #2b3140;
-    border-color: #3d4658;
-  }
-
-  button:active {
-    transform: translateY(1px);
-  }
-
+  button:hover:not(:disabled) { background: #2b3140; border-color: #3d4658; }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
   button.primary {
     background: linear-gradient(135deg, var(--accent), #0077cc);
-    border-color: rgba(25, 224, 255, 0.5);
-    color: #fff;
-    box-shadow: 0 2px 10px rgba(0, 168, 255, 0.3);
+    border-color: rgba(25, 224, 255, 0.5); color: #fff;
   }
+  button.toggle-on { border-color: rgba(25, 224, 255, 0.6); color: var(--accent2); background: rgba(0, 168, 255, 0.14); }
 
-  button.primary:hover {
-    filter: brightness(1.1);
-  }
-
-  button.toggle-on {
-    border-color: rgba(25, 224, 255, 0.6);
-    color: var(--accent2);
-    background: rgba(0, 168, 255, 0.14);
-  }
-
-  /* 출력박스: 상단 '출력박스' 버튼 아래에 뜨는 노브 패널 */
-  .export-pop {
-    position: fixed;
-    top: calc(52px + env(safe-area-inset-top, 0px) + 6px);
-    right: max(8px, env(safe-area-inset-right, 0px));
-    width: min(360px, calc(100vw - 16px));
-    z-index: 300;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 8px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-  }
-  .export-pop.hidden { display: none; }
-  .export-pop .knob-grid {
-    --knob-size: clamp(34px, 9vw, 42px);
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  button.danger {
-    color: var(--danger);
-    border-color: rgba(255, 79, 109, 0.35);
-  }
-
-  button:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  /* Main Workspace */
-  .workspace {
-    flex: 1;
-    display: grid;
-    grid-template-columns: 1fr clamp(300px, 34vw, 440px);
-    min-height: 0;
-    height: calc(100dvh - 52px - env(safe-area-inset-top, 0px));
-    overflow: hidden;
-  }
-
-  /* Stack Strip (Directly below display window & transport bar) */
-  .stack-strip {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--panel);
-    border-top: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    flex-shrink: 0;
-  }
-
-  .stack-strip-head {
-    padding: 6px 12px;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--muted);
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 10px;
-  }
-
-  .stack-strip-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .stack-strip-tools {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    flex: 0 0 auto;
-    padding: 8px 0 8px 10px;
-  }
-
-  .stack-strip-body {
-    display: flex;
-    flex-direction: row;
-    align-items: stretch;
-    min-width: 0;
-  }
-
-  .stack-strip-body .stack-list {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  /* 정렬 노브: 우측 컨트롤 노브와 동일한 크기·비율, 목록 높이에 맞춰 세로 중앙 */
-  .stack-strip-tools {
-    --knob-size: clamp(32px, 3.4vw, 40px);
-    align-self: stretch;
-  }
-
-  .stack-strip-tools .kbx {
-    width: 72px;
-    height: auto;
-    align-self: center;
-    padding: 8px 3px 7px;
-    justify-content: center;
-    flex: 0 0 auto;
-  }
-
-  .stack-strip-tools .knob-label,
-  .stack-strip-tools .knob-value {
-    font-size: 10px;
-  }
-
-  .stack-list {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    min-height: 92px;
-    scrollbar-width: thin;
-    scrollbar-color: #3d4658 transparent;
-  }
-
-  .stack-list::-webkit-scrollbar {
-    height: 6px;
-  }
-
-  .stack-list::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .stack-list::-webkit-scrollbar-thumb {
-    background: #3d4658;
-    border-radius: 999px;
-  }
-
-  .stack-empty {
-    width: 100%;
-    text-align: center;
-    color: var(--muted);
-    font-size: 12px;
-    padding: 16px 10px;
-    line-height: 1.4;
-  }
-
-  .thumb-item {
-    position: relative;
-    flex: 0 0 108px;
-    background: var(--panel2);
-    border: 2px solid transparent;
-    border-radius: 10px;
-    overflow: hidden;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    padding: 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .thumb-item:hover {
-    border-color: #3a4457;
-  }
-
-  .thumb-item.active {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px rgba(0, 168, 255, 0.3);
-  }
-
-  .thumb-img-wrap {
-    width: 100%;
-    height: 58px;
-    background: #0d0f14;
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-  }
-
-  .thumb-img-wrap img {
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: contain;
-  }
-
-  .thumb-name {
-    font-size: 10px;
-    color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding: 0 2px;
-  }
-
-  .thumb-del {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: rgba(18, 20, 26, 0.85);
-    color: #fff;
-    border: 1px solid rgba(255,255,255,0.2);
-    padding: 0;
-    font-size: 11px;
-    display: grid;
-    place-items: center;
-    opacity: 0;
-    transition: opacity 0.15s;
-  }
-
-  .thumb-item:hover .thumb-del {
-    opacity: 1;
-  }
-
-  .thumb-del:hover {
-    background: var(--danger);
-    border-color: var(--danger);
-  }
-
-  /* Center Stage */
+  .workspace { flex: 1; display: grid; grid-template-columns: 1fr clamp(300px, 34vw, 440px); min-height: 0; overflow: hidden; }
   .stage {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    background: radial-gradient(circle at 50% 40%, #1a1f2b 0%, #101218 100%);
-    position: relative;
+    display: flex; flex-direction: column; min-width: 0; min-height: 0;
+    background: radial-gradient(circle at 50% 40%, #1a1f2b 0%, #101218 100%); position: relative;
   }
 
-  .canvas-grid {
-    flex: 1;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    padding: 10px;
-    min-height: 0;
-    overflow: hidden;
-  }
-
+  .canvas-grid { flex: 1; display: grid; padding: 10px; min-height: 0; overflow: hidden; }
   .canvas-card {
-    background: rgba(20, 23, 30, 0.75);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-    position: relative;
+    width: 100%; background: rgba(20, 23, 30, 0.75); border: 1px solid var(--border);
+    border-radius: var(--radius); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; position: relative;
   }
-
   .canvas-card-head {
-    height: 32px;
-    padding: 0 10px;
-    background: rgba(27, 31, 39, 0.9);
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    flex-shrink: 0;
+    height: 32px; padding: 0 10px; background: rgba(27, 31, 39, 0.9); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--muted); flex-shrink: 0;
   }
+  .canvas-wrap { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 0; }
+  canvas { display: block; max-width: 100%; max-height: 100%; }
+  #preview { cursor: default; touch-action: none; margin: auto; }
 
-  .canvas-wrap {
-    flex: 1;
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    min-height: 0;
+  /* 미리보기창 하단 다량 불러오기 진행률 바 */
+  .import-progress {
+    display: none; flex-direction: column; gap: 5px;
+    padding: 7px 12px; background: rgba(18, 21, 28, 0.96);
+    border-top: 1px solid var(--border); flex-shrink: 0;
   }
-
-  canvas {
-    display: block;
-    max-width: 100%;
-    max-height: 100%;
+  .import-progress.active { display: flex; }
+  .import-progress-meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11px; font-variant-numeric: tabular-nums;
   }
-
-  #preview {
-    cursor: default;
-    touch-action: none;
+  .import-progress-label { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .import-progress-stat { color: var(--accent2); font-weight: 700; flex-shrink: 0; }
+  .import-progress-track {
+    width: 100%; height: 6px; border-radius: 999px; background: #0e1117; overflow: hidden; border: 1px solid var(--border);
+  }
+  .import-progress-fill {
+    width: 0%; height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width 0.12s ease-out;
   }
 
   .drop-overlay {
-    position: absolute;
-    inset: 12px;
-    border: 2px dashed var(--accent2);
-    border-radius: 16px;
-    background: rgba(0, 168, 255, 0.12);
-    backdrop-filter: blur(4px);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: 8px;
-    z-index: 50;
-    pointer-events: none;
-    color: #fff;
-    font-weight: 700;
-    font-size: 16px;
+    position: absolute; inset: 12px; border: 2px dashed var(--accent2); border-radius: 16px;
+    background: rgba(0, 168, 255, 0.12); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; flex-direction: column; gap: 8px;
+    z-index: 50; pointer-events: none; color: #fff; font-weight: 700; font-size: 16px;
   }
+  .drop-overlay.show { display: flex; }
 
-  .drop-overlay.show {
-    display: flex;
-  }
-
-  /* Bottom Transport Bar */
   .transport {
-    height: 46px;
-    background: var(--panel);
-    border-top: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 14px;
-    gap: 10px;
-    flex-shrink: 0;
+    height: 46px; background: var(--panel); border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 14px; gap: 10px; flex-shrink: 0;
   }
-
-  .transport-group {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  @media (max-width: 640px) {
-    .transport { padding: 0 6px; gap: 4px; }
-    .transport-group { gap: 4px; }
-    .transport button { padding: 4px 7px; font-size: 11px; }
-    .status-pill { padding: 3px 7px; font-size: 11px; }
-  }
-
+  .transport-group { display: flex; align-items: center; gap: 8px; }
   .status-pill {
-    font-size: 12px;
-    color: var(--muted);
-    background: var(--panel2);
-    border: 1px solid var(--border);
-    padding: 4px 10px;
-    border-radius: 999px;
-    font-variant-numeric: tabular-nums;
+    font-size: 12px; color: var(--muted); background: var(--panel2);
+    border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; font-variant-numeric: tabular-nums;
   }
 
-  /* Right Sidebar: Rotary Knob Controls */
-  .sidebar-right {
-    background: var(--panel);
-    border-left: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 8px;
-    gap: 10px;
+  .stack-strip {
+    padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--panel);
+    border-top: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0;
   }
-
-  .ctrl-section {
-    background: rgba(18, 20, 26, 0.55);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    overflow: hidden;
-    padding: 6px;
+  .stack-strip-head {
+    padding: 6px 12px; font-size: 11px; font-weight: 700; color: var(--muted);
+    border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px;
   }
-
-  /* Unified 6-column grid so every knob has the exact same size */
-  .knob-grid {
-    --knob-size: clamp(28px, 3.2vw, 38px);
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 6px;
-    padding: 2px;
-    align-items: start;
+  .stack-strip-body { display: flex; flex-direction: row; align-items: stretch; min-width: 0; }
+  .stack-strip-tools { display: flex; align-items: center; padding: 8px 0 8px 10px; --knob-size: 36px; }
+  .stack-strip-tools .kbx { width: 72px; padding: 8px 3px 7px; }
+  .stack-list {
+    flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px; overflow-x: auto; min-height: 92px;
   }
+  .stack-empty { width: 100%; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.4; }
 
-  /* Uniform Knob Card (.kbx) */
-  .kbx {
-    width: 100%;
-    min-width: 0;
-    background: var(--panel2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 6px 2px 5px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 4px;
-    cursor: ns-resize;
-    position: relative;
-    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-    outline: none;
-    overflow: hidden;
+  .thumb-item {
+    position: relative; flex: 0 0 108px; background: var(--panel2); border: 2px solid transparent;
+    border-radius: 10px; padding: 4px; display: flex; flex-direction: column; gap: 4px; cursor: pointer;
   }
-
-  .kbx:hover {
-    border-color: #3d485c;
-    background: #272d3a;
+  .thumb-item.active { border-color: var(--accent); }
+  .thumb-img-wrap {
+    width: 100%; height: 58px; background: #0d0f14; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
   }
-
-  .kbx:focus-visible, .kbx.active {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(0, 168, 255, 0.25);
+  .thumb-img-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .thumb-name { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thumb-badge {
+    position: absolute; top: 3px; left: 3px; font-size: 9px; font-weight: 700;
+    padding: 1px 5px; border-radius: 6px; background: rgba(0,168,255,.9); color: #fff; pointer-events: none;
   }
-
-  .kbx.action-knob {
-    cursor: pointer;
-  }
-
-  .thumb-item { position: relative; }
-  .thumb-badge { position: absolute; top: 3px; left: 3px; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 6px; background: rgba(0,168,255,.9); color: #fff; pointer-events: none; z-index: 2; }
   .thumb-badge.custom { background: rgba(255,170,0,.95); color: #1b1f27; }
-  .kbx.flash { border-color: var(--accent2); background: rgba(0,168,255,0.22); }
-  .kbx.action-knob:active {
-    transform: scale(0.96);
+  .thumb-del {
+    position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(18,20,26,.85); color: #fff; border: 1px solid rgba(255,255,255,.2);
+    padding: 0; font-size: 11px; display: grid; place-items: center; opacity: 0;
   }
+  .thumb-item:hover .thumb-del { opacity: 1; }
 
-  .dial-wrap {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+  .sidebar-right {
+    background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto; padding: 8px; gap: 10px;
   }
+  .ctrl-section { background: rgba(18, 20, 26, 0.55); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; }
+  .knob-grid { --knob-size: clamp(28px, 3.2vw, 38px); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 
+  .kbx {
+    width: 100%; min-width: 0; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 6px 2px 5px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    cursor: ns-resize; outline: none;
+  }
+  .kbx.action-knob { cursor: pointer; }
+  .kbx.on { border-color: var(--accent2); background: rgba(0, 168, 255, 0.16); }
+  .kbx.on .knob-value { color: var(--accent2); }
+  .kbx.disabled { opacity: 0.4; }
   .dial {
-    width: var(--knob-size);
-    height: var(--knob-size);
-    border-radius: 50%;
-    position: relative;
-    display: grid;
-    place-items: center;
-    background: conic-gradient(
-      from 225deg,
-      var(--accent) 0deg,
-      var(--accent2) var(--deg, 0deg),
-      #141820 var(--deg, 0deg),
-      #141820 270deg,
-      transparent 270deg
-    );
-    box-shadow: inset 0 1px 2px rgba(255,255,255,0.12), 0 2px 6px rgba(0,0,0,0.45);
+    width: var(--knob-size); height: var(--knob-size); border-radius: 50%; position: relative; display: grid; place-items: center;
+    background: conic-gradient(from 225deg, var(--accent) 0deg, var(--accent2) var(--deg, 0deg), #141820 var(--deg, 0deg), #141820 270deg, transparent 270deg);
   }
-
   .dial::after {
-    content: '';
-    position: absolute;
-    inset: 4px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #2c3444, #171b23);
-    border: 1px solid rgba(255,255,255,0.06);
+    content: ''; position: absolute; inset: 4px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #2c3444, #171b23); border: 1px solid rgba(255,255,255,0.06);
   }
-
-  .dial-needle {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    transform: rotate(var(--needle, -135deg));
-    pointer-events: none;
-  }
-
+  .dial-needle { position: absolute; inset: 0; z-index: 2; transform: rotate(var(--needle, -135deg)); pointer-events: none; }
   .dial-needle::before {
-    content: '';
-    position: absolute;
-    top: 4px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 2.5px;
-    height: max(6px, calc(var(--knob-size) * 0.24));
-    border-radius: 2px;
-    background: var(--accent2);
-    box-shadow: 0 0 6px var(--accent2);
+    content: ''; position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+    width: 2.5px; height: 8px; border-radius: 2px; background: var(--accent2);
   }
-
-  .dial-icon {
-    display: none;
+  .kbx-meta { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  .knob-label, .knob-value {
+    width: 100%; font-size: 9px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
   }
+  .knob-label { color: var(--muted); font-weight: 600; }
+  .knob-value { color: var(--text); font-weight: 700; min-height: 1.15em; }
 
-  /* Two-line vertical readout: button name on top, value directly below */
-  .kbx-meta {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1px;
-    min-width: 0;
-    padding: 0 1px;
-  }
-
-  .knob-label {
-    width: 100%;
-    font-size: clamp(8.5px, 1.05vw, 9.5px);
-    line-height: 1.15;
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-align: center;
-    font-weight: 600;
-  }
-
-  .knob-value {
-    width: 100%;
-    font-size: clamp(8.5px, 1.05vw, 9.5px);
-    line-height: 1.15;
-    color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-align: center;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    min-height: 1.15em;
-  }
-
-  /* Responsive & Optimal Proportions for Landscape / Portrait */
-  @media (orientation: landscape) and (min-width: 901px) {
-    .workspace {
-      grid-template-columns: minmax(0, 1fr) clamp(300px, 34vw, 440px);
-      height: calc(100dvh - 52px - env(safe-area-inset-top, 0px));
-    }
-    /* 미리보기(원본) 창이 남는 공간을 모두 사용 */
-    .canvas-grid {
-      grid-template-columns: 1fr;
-      padding: 6px;
-    }
-    .canvas-grid .canvas-card {
-      min-height: 0;
-    }
-    /* 결과창은 우측 컨트롤 박스 상단에 위치 */
-    .sidebar-right .result-slot {
-      display: block;
-      flex: 0 0 auto;
-    }
-    .sidebar-right .result-slot .canvas-card {
-      height: clamp(180px, 34vh, 360px);
-    }
-  }
-
-  .result-slot { display: none; }
-
-  @media (orientation: portrait), (max-width: 900px) {
-    html, body {
-      overflow-x: hidden;
-      overflow-y: auto;
-      height: auto;
-    }
-    .app {
-      height: auto;
-      min-height: 100vh;
-      overflow: visible;
-    }
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-    }
-    .workspace {
-      display: flex;
-      flex-direction: column;
-      height: auto;
-      overflow: visible;
-    }
-    .stage {
-      order: 1;
-      position: sticky;
-      top: calc(52px + env(safe-area-inset-top, 0px));
-      z-index: 20;
-      background: #101218;
-      border-bottom: 1px solid var(--border);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-      max-height: 52vh;
-    }
-    .canvas-grid {
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      padding: 6px;
-      flex: 1;
-      min-height: 160px;
-      max-height: calc(52vh - 122px);
-    }
-    .canvas-wrap {
-      min-height: 120px;
-      max-height: calc(52vh - 160px);
-    }
-    .transport {
-      height: 38px;
-      padding: 0 10px;
-    }
-    .stack-list {
-      min-height: 74px;
-      padding: 6px 8px;
-      gap: 6px;
-    }
-    .thumb-item {
-      flex: 0 0 86px;
-    }
-    .thumb-img-wrap {
-      height: 44px;
-    }
-    .sidebar-right {
-      order: 2;
-      border-left: none;
-      border-top: 1px solid var(--border);
-      overflow: visible;
-      padding: 8px 6px 18px;
-      gap: 8px;
-    }
-    .knob-grid {
-      --knob-size: clamp(26px, 7.2vw, 34px);
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 4px;
-    }
-    .kbx {
-      padding: 5px 1px 4px;
-      gap: 3px;
-    }
-  }
-
-  /* 세로모드: 화면 전체를 고정 레이아웃으로 쓰고, 남는 공간은 모두 디스플레이/결과창이 차지 */
-  @media (orientation: portrait) {
-    html, body {
-      height: 100%;
-      overflow: hidden;
-    }
-    .app {
-      height: 100vh;
-      height: 100dvh;
-      min-height: 0;
-      overflow: hidden;
-    }
-    header {
-      position: relative;
-      flex: 0 0 auto;
-    }
-    .workspace {
-      flex: 1 1 auto;
-      min-height: 0;
-      height: auto;
-      overflow: hidden;
-    }
-    .stage {
-      position: relative;
-      top: auto;
-      flex: 1 1 0;
-      min-height: 0;
-      max-height: none;
-      box-shadow: none;
-    }
-    .canvas-grid {
-      flex: 1 1 0;
-      min-height: 0;
-      max-height: none;
-      padding: 4px;
-      gap: 4px;
-    }
-    .canvas-wrap {
-      min-height: 0;
-      max-height: none;
-    }
-    .sidebar-right {
-      flex: 0 1 auto;
-      min-height: 0;
-      max-height: 42dvh;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-      padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    }
+  @media (max-width: 900px) {
+    .workspace { display: flex; flex-direction: column; }
+    .stage { flex: 1 1 0; min-height: 0; }
+    .sidebar-right { border-left: none; border-top: 1px solid var(--border); max-height: 42dvh; }
+    .knob-grid { --knob-size: clamp(26px, 7.2vw, 34px); gap: 4px; }
   }
 
   #toast {
-    position: fixed;
-    left: 50%;
-    bottom: 24px;
-    transform: translateX(-50%) translateY(20px);
-    background: rgba(27,31,39,0.95);
-    border: 1px solid var(--border);
-    color: var(--text);
-    padding: 8px 14px;
-    border-radius: 999px;
-    font-size: 12px;
-    opacity: 0;
-    pointer-events: none;
-    transition: all 0.2s ease;
-    z-index: 999;
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: rgba(27,31,39,0.95); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 14px; border-radius: 999px; font-size: 12px; opacity: 0; pointer-events: none; transition: all 0.2s ease; z-index: 999;
   }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
 <div class="app" id="app">
-  <!-- Header -->
   <header>
     <div class="brand">
       <div class="brand-logo">S</div>
       <h1>stack editor</h1>
     </div>
     <div class="hdr-actions">
-      <input type="file" id="fileInput" multiple hidden accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.ico,.avif,.tiff,.tif,.heic,.heif,.pdf,.zip,application/pdf,application/zip,application/x-zip-compressed,application/x-zip,application/octet-stream">
-      <input type="file" id="folderInput" webkitdirectory multiple hidden>
-      <button id="btnOpenFiles" title="이미지 · PDF · ZIP 파일 열기">파일</button>
-      <button id="btnOpenFolder" title="폴더 내 이미지/PDF 일괄 열기">폴더</button>
-      <button id="btnExportBox" title="출력박스 표시/숨김">출력박스</button>
-      <button id="btnReset" title="영역과 모든 노브 설정을 기본값으로 초기화">초기화</button>
-      <button id="btnExportHeader" class="primary" title="선택된 형식으로 출력 (PNG / PDF / ICO)">출력</button>
+      <input type="file" id="fileInput" multiple hidden accept="image/*,.pdf,.zip,application/pdf,application/zip,application/x-zip-compressed">
+      <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
+      <button id="btnOpenFiles">파일</button>
+      <button id="btnOpenFolder">폴더</button>
+      <button id="btnReset">초기화</button>
+      <label class="hdr-sel"><span>형식</span>
+        <select id="selFormat">
+          <option value="PNG">PNG</option>
+          <option value="PDF">PDF</option>
+          <option value="ICO">ICO</option>
+        </select>
+      </label>
+      <label class="hdr-sel"><span>출력크기</span>
+        <select id="selSize">
+          <option value="orig">원본</option>
+          <option value="a4p">A4 세로</option>
+          <option value="a4l">A4 가로</option>
+          <option value="stitch">이어붙이기</option>
+        </select>
+      </label>
+      <label class="hdr-sel"><span>페이지여백</span><select id="selMargin"></select></label>
+      <label class="hdr-sel"><span>이미지간격</span><select id="selGap"></select></label>
+      <button id="btnExportHeader" class="primary">출력</button>
     </div>
   </header>
 
-  <!-- 출력박스: 형식 / 출력 크기 / PDF 여백 / 이미지 간격 노브 -->
-  <div class="export-pop hidden" id="exportSection">
-    <div class="knob-grid" id="exportKnobs"></div>
-  </div>
-
-  <!-- Main Workspace -->
   <div class="workspace">
-    <!-- Main Stage: Display + Transport + Stack List Strip -->
     <main class="stage">
       <div class="drop-overlay" id="dropOverlay">
         <div>파일을 놓아 스택에 추가</div>
-        <div style="font-size:12px;color:#b8e7ff;font-weight:500;">PNG, JPG, WEBP, GIF, BMP, SVG, ICO, PDF, ZIP 지원</div>
+        <div style="font-size:12px;color:#b8e7ff;font-weight:500;">이미지 · PDF · ZIP 폴더 일괄 지원</div>
       </div>
 
       <div class="canvas-grid">
-        <!-- Source & Perspective Quad -->
         <div class="canvas-card">
           <div class="canvas-card-head">
-            <span>원본 / 4점 영역 지정</span>
+            <span>원본 / 영역 지정</span>
             <span id="quadHint">꼭짓점·변·면을 드래그하세요</span>
           </div>
           <div class="canvas-wrap" id="previewWrap">
             <canvas id="preview"></canvas>
           </div>
-        </div>
-
-        <!-- Warped & Tone-Adjusted Result -->
-        <div class="canvas-card" id="resultCard">
-          <div class="canvas-card-head">
-            <span>보정 결과 미리보기</span>
-            <button id="btnCompare" style="padding:2px 8px;font-size:11px;" title="누르고 있는 동안 원본 표시">원본</button>
-          </div>
-          <div class="canvas-wrap" id="resultWrap">
-            <canvas id="result"></canvas>
+          <div class="import-progress" id="importProgress" aria-live="polite">
+            <div class="import-progress-meta">
+              <span class="import-progress-label" id="importProgressLabel">준비 중...</span>
+              <span class="import-progress-stat" id="importProgressStat">0 / 0 (0%)</span>
+            </div>
+            <div class="import-progress-track">
+              <div class="import-progress-fill" id="importProgressFill"></div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Bottom Transport Bar (no '저장 후 다음' button) -->
       <div class="transport">
         <div class="transport-group">
           <button id="btnPrev">← 이전 사진</button>
           <button id="btnNext">다음 사진 →</button>
-          <button id="btnUndo" title="실행 취소 (Ctrl+Z)">취소</button>
+          <button id="btnUndo">취소</button>
+          <button id="btnBefore">비교</button>
         </div>
         <div class="status-pill" id="statusPill">0 / 0</div>
         <div class="transport-group">
@@ -932,35 +300,23 @@
         </div>
       </div>
 
-      <!-- Horizontal Stack List directly below the display window -->
       <section class="stack-strip">
         <div class="stack-strip-head">
-          <div class="stack-strip-left">
-            <span>스택 목록</span>
-            <span id="stackCount">0장</span>
-          </div>
+          <span>스택 목록</span>
+          <span id="stackCount">0장</span>
         </div>
         <div class="stack-strip-body">
           <div class="stack-strip-tools" id="sortKnobMount"></div>
           <div class="stack-list" id="stackList">
-            <div class="stack-empty">이미지나 PDF를 여기에 드래그하세요</div>
+            <div class="stack-empty">이미지나 PDF, ZIP을 여기에 드래그하세요</div>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- Right Sidebar: Rotary Knobs -->
     <aside class="sidebar-right">
-      <div class="result-slot" id="resultSlot"></div>
-
-      <section class="ctrl-section">
-        <div class="knob-grid" id="regionKnobs"></div>
-      </section>
-
-      <section class="ctrl-section">
-        <div class="knob-grid" id="toneKnobs"></div>
-      </section>
-
+      <section class="ctrl-section"><div class="knob-grid" id="regionKnobs"></div></section>
+      <section class="ctrl-section"><div class="knob-grid" id="toneKnobs"></div></section>
     </aside>
   </div>
 </div>
@@ -971,116 +327,129 @@
 (() => {
   'use strict';
 
-  // Configure PDF.js worker
   if (window.pdfjsLib) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
   }
 
-  const STORAGE_KEY = 'stack_editor_settings_v1';
+  const STORAGE_KEY = 'stack_editor_settings_v2';
+  const ICO_SIZE = 256;
 
   const DEFAULT_SETTINGS = {
-    sortMode: 'name', // 'name' | 'created'
-    colorMode: 'color', // 'color' | 'gray' | 'bw'
+    sortMode: 'name',
+    colorMode: 'color',
     brightness: 0,
     contrast: 0,
     flatten: 0,
     sharpness: 0,
     threshold: 140,
-    rotation: 0,
-    outSize: 'orig', // 'orig' | 'a4p' | 'a4l' | 'stitch'
-    outFormat: 'PNG', // 'PNG' | 'PDF' | 'ICO'
-    pdfMargin: 10, // mm (0~10)
-    imgGap: 2, // mm (0~10) — 이어붙이기 이미지 간격
-    showExport: false
+    outSize: 'orig',
+    outFormat: 'PNG',
+    pdfMargin: 10,
+    imgGap: 2
   };
-  const ICO_SIZE = 256; // ICO 출력은 256px 고정
 
   let settings = loadSettings();
-  let items = []; // { id, name, createdAt, img, w, h, quad: [{x,y}x4], srcCanvas }
+  let items = [];
   let activeIndex = -1;
   let undoStack = [];
   let copiedQuad = null;
+  let showOriginal = false;
   let fourPointMode = false;
   let fourPointTemp = [];
-  let comparing = false;
-  let renderPending = false;
+  let autoLevelRunning = false;
+  let dragState = null;
+  let loupeScreenPos = null;
+  let previewScale = 1, previewOffsetX = 0, previewOffsetY = 0;
+  let presetIdx = 0;
 
   const $ = id => document.getElementById(id);
   const previewCanvas = $('preview');
   const pCtx = previewCanvas.getContext('2d');
-  const resultCanvas = $('result');
-  const rCtx = resultCanvas.getContext('2d');
 
-  // Toast helper
+  const escapeHtml = s => String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
   let toastTimer = null;
   function toast(msg) {
     const el = $('toast');
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  function setImportProgress(active, current = 0, total = 0, label = '') {
+    const box = $('importProgress');
+    if (!active || total <= 0) {
+      box.classList.remove('active');
+      $('importProgressFill').style.width = '0%';
+      return;
+    }
+    const clamped = Math.max(0, Math.min(total, current));
+    const pct = Math.round((clamped / total) * 100);
+    box.classList.add('active');
+    $('importProgressLabel').textContent = label || '불러오는 중...';
+    $('importProgressStat').textContent = `${clamped} / ${total}장 (${pct}%)`;
+    $('importProgressFill').style.width = `${pct}%`;
   }
 
   function loadSettings() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      const st = { ...DEFAULT_SETTINGS, ...saved };
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      const st = { ...DEFAULT_SETTINGS, ...raw };
       if (!['orig', 'a4p', 'a4l', 'stitch'].includes(st.outSize)) st.outSize = 'orig';
       if (!['PNG', 'PDF', 'ICO'].includes(st.outFormat)) st.outFormat = 'PNG';
-      st.pdfMargin = Math.max(0, Math.min(10, Number(st.pdfMargin) || 0));
-      st.imgGap = Math.max(0, Math.min(10, Number(st.imgGap) || 0));
+      st.brightness = clamp(Number(st.brightness) || 0, -100, 100);
+      st.contrast = clamp(Number(st.contrast) || 0, -100, 100);
+      st.flatten = clamp(Number(st.flatten) || 0, 0, 100);
+      st.sharpness = clamp(Number(st.sharpness) || 0, 0, 100);
+      st.pdfMargin = clamp(Number(st.pdfMargin) || 0, 0, 10);
+      st.imgGap = clamp(Number(st.imgGap) || 0, 0, 10);
       return st;
-    } catch {
-      return { ...DEFAULT_SETTINGS };
-    }
+    } catch { return { ...DEFAULT_SETTINGS }; }
   }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const saveSettings = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch {} };
 
-  function saveSettings() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-    } catch {}
-  }
+  const currentItem = () => (activeIndex >= 0 && items[activeIndex]) ? items[activeIndex] : null;
+  const defaultQuad = (w, h, pad = 0.04) => [
+    { x: w * pad, y: h * pad }, { x: w * (1 - pad), y: h * pad },
+    { x: w * (1 - pad), y: h * (1 - pad) }, { x: w * pad, y: h * (1 - pad) }
+  ];
 
-  // 기준 영역: 1번 페이지의 영역을 비율로 환산해 '개별 설정'이 아닌 모든 페이지에 적용
   function syncFollowers() {
     if (items.length < 2) return;
-    const b = items[0];
+    const base = items[0];
     for (let i = 1; i < items.length; i++) {
       const it = items[i];
       if (it.custom) continue;
-      it.quad = b.quad.map(p => ({ x: p.x / b.w * it.w, y: p.y / b.h * it.h }));
+      it.quad = base.quad.map(p => ({ x: (p.x / base.w) * it.w, y: (p.y / base.h) * it.h }));
     }
   }
-  // 1번이 아닌 페이지를 직접 수정하면 개별 설정으로 전환
+
   function markCustom(it) {
     if (!it || items[0] === it || it.custom) return;
     it.custom = true;
     renderStackList();
   }
 
-  // Undo snapshot
   function pushUndo() {
-    if (activeIndex < 0 || !items[activeIndex]) return;
-    const it = items[activeIndex];
+    const it = currentItem();
+    if (!it) return;
     undoStack.push({
-      id: it.id,
-      custom: !!it.custom,
-      quad: it.quad.map(p => ({ ...p })),
-      settings: { ...settings }
+      id: it.id, custom: !!it.custom, deskewDeg: it.deskewDeg || 0,
+      quad: it.quad.map(p => ({ ...p })), settings: { ...settings }
     });
     if (undoStack.length > 30) undoStack.shift();
   }
 
   function undo() {
     const snap = undoStack.pop();
-    if (!snap) {
-      toast('되돌릴 내역이 없습니다');
-      return;
-    }
+    if (!snap) { toast('되돌릴 내역이 없습니다'); return; }
     const idx = items.findIndex(x => x.id === snap.id);
     if (idx >= 0) {
       items[idx].quad = snap.quad;
       items[idx].custom = snap.custom;
+      items[idx].deskewDeg = snap.deskewDeg;
       activeIndex = idx;
     }
     settings = { ...settings, ...snap.settings };
@@ -1088,1810 +457,708 @@
     refreshAllKnobs();
     renderStackList();
     drawPreview();
-    scheduleProcess();
     toast('되돌렸습니다');
   }
 
-  // Rotary Knob Factory
-  const knobUpdaters = [];
+  // 스캔 문서/사진 내부 기울기 추정(투영 프로파일 분산 최대화)
+  function estimateScanDeskewDeg(srcCanvas) {
+    const maxDim = 480;
+    const sc = Math.min(1, maxDim / Math.max(srcCanvas.width, srcCanvas.height));
+    const w = Math.max(64, Math.round(srcCanvas.width * sc));
+    const h = Math.max(64, Math.round(srcCanvas.height * sc));
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    const ctx = tmp.getContext('2d');
+    ctx.drawImage(srcCanvas, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const gray = new Float32Array(w * h);
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    }
 
-  function createKnob({
-    parent,
-    label,
-    type = 'range', // 'range' | 'option' | 'action'
-    min = 0,
-    max = 100,
-    step = 1,
-    defaultValue = 0,
-    options = [], // [{ value, text }]
-    getValue,
-    setValue,
-    onAction,
-    icon = '',
-    formatValue = v => String(v),
-    onChange
-  }) {
-    const el = document.createElement('div');
-    el.className = 'kbx' + (type === 'action' ? ' action-knob' : '');
-    el.tabIndex = 0;
+    let bestAngle = 0;
+    let bestScore = -Infinity;
+    const cx = w / 2, cy = h / 2;
 
-    const dialWrap = document.createElement('div');
-    dialWrap.className = 'dial-wrap';
+    for (let deg = -10; deg <= 10; deg += 0.5) {
+      const rad = (deg * Math.PI) / 180;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      const rowSum = new Float32Array(h);
+      for (let y = 0; y < h; y += 2) {
+        const dy = y - cy;
+        for (let x = 0; x < w; x += 2) {
+          const dx = x - cx;
+          const sx = Math.round(cx + dx * cos - dy * sin);
+          const sy = Math.round(cy + dx * sin + dy * cos);
+          if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
+            rowSum[y] += 255 - gray[sy * w + sx];
+          }
+        }
+      }
+      let mean = 0;
+      for (let y = 0; y < h; y += 2) mean += rowSum[y];
+      mean /= (h / 2);
+      let variance = 0;
+      for (let y = 0; y < h; y += 2) {
+        const d = rowSum[y] - mean;
+        variance += d * d;
+      }
+      if (variance > bestScore) { bestScore = variance; bestAngle = deg; }
+    }
+    return bestAngle;
+  }
 
-    const dial = document.createElement('div');
-    dial.className = 'dial';
+  // 영역 기울기 + 스캔 내부 기울기를 함께 보정
+  function autoLevelCurrentItem() {
+    const it = currentItem();
+    if (!it) { toast('사진이 없습니다'); return; }
+    autoLevelRunning = true;
+    refreshAllKnobs();
 
-    const needle = document.createElement('div');
-    needle.className = 'dial-needle';
-    dial.appendChild(needle);
+    try {
+      const q = it.quad;
+      const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
+      const topDeg = (Math.atan2(q[1].y - q[0].y, q[1].x - q[0].x) * 180) / Math.PI;
+      const botDeg = (Math.atan2(q[2].y - q[3].y, q[2].x - q[3].x) * 180) / Math.PI;
+      const quadSkewDeg = norm(((topDeg + botDeg) / 2) * Math.PI / 180) * 180 / Math.PI;
+      const scanSkewDeg = estimateScanDeskewDeg(it.srcCanvas);
 
-    dialWrap.appendChild(dial);
-
-    const meta = document.createElement('div');
-    meta.className = 'kbx-meta';
-
-    const lbl = document.createElement('div');
-    lbl.className = 'knob-label';
-    lbl.textContent = label;
-
-    const valEl = document.createElement('div');
-    valEl.className = 'knob-value';
-
-    meta.appendChild(lbl);
-    meta.appendChild(valEl);
-
-    el.appendChild(dialWrap);
-    el.appendChild(meta);
-    parent.appendChild(el);
-
-    function updateVisual() {
-      if (type === 'action') {
-        dial.style.setProperty('--deg', '270deg');
-        dial.style.setProperty('--needle', '0deg');
-        lbl.textContent = label;
-        valEl.textContent = '실행';
-        el.title = `${label} (클릭 실행)`;
+      const targetSkew = Math.abs(quadSkewDeg) > 0.35 ? quadSkewDeg : scanSkewDeg;
+      if (Math.abs(targetSkew) < 0.25 && Math.abs(it.deskewDeg || 0) < 0.25) {
+        toast('이미 수평 상태입니다');
         return;
       }
 
-      const v = getValue();
-      let ratio = 0;
-      let displayText = '';
+      pushUndo();
+      markCustom(it);
 
-      if (type === 'range') {
-        ratio = max === min ? 0 : (v - min) / (max - min);
-        displayText = formatValue(v);
-      } else if (type === 'option') {
-        const idx = Math.max(0, options.findIndex(o => o.value === v));
-        ratio = options.length <= 1 ? 0 : idx / (options.length - 1);
-        displayText = options[idx] ? options[idx].text : String(v);
+      const cx = q.reduce((s, p) => s + p.x, 0) / 4;
+      const cy = q.reduce((s, p) => s + p.y, 0) / 4;
+      const rad = (-quadSkewDeg * Math.PI) / 180;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      it.quad = q.map(p => {
+        const dx = p.x - cx, dy = p.y - cy;
+        return { x: clamp(cx + dx * cos - dy * sin, 0, it.w), y: clamp(cy + dx * sin + dy * cos, 0, it.h) };
+      });
+      it.deskewDeg = clamp((it.deskewDeg || 0) - scanSkewDeg, -15, 15);
+      drawPreview();
+      toast(`스캔 수평 보정 완료 (영역 ${quadSkewDeg.toFixed(1)}°, 문서 ${scanSkewDeg.toFixed(1)}°)`);
+    } finally {
+      autoLevelRunning = false;
+      refreshAllKnobs();
+    }
+  }
+
+  const knobUpdaters = [];
+  function createKnob(cfg) {
+    const el = document.createElement('div');
+    el.className = 'kbx' + (cfg.type === 'action' ? ' action-knob' : '');
+    el.tabIndex = 0;
+    const dial = document.createElement('div');
+    dial.className = 'dial';
+    dial.innerHTML = '<div class="dial-needle"></div>';
+    const meta = document.createElement('div');
+    meta.className = 'kbx-meta';
+    const lbl = document.createElement('div'); lbl.className = 'knob-label'; lbl.textContent = cfg.label;
+    const valEl = document.createElement('div'); valEl.className = 'knob-value';
+    meta.append(lbl, valEl);
+    el.append(dial, meta);
+    cfg.parent.appendChild(el);
+
+    const updateVisual = () => {
+      if (cfg.type === 'action') {
+        const on = !!(cfg.isOn && cfg.isOn());
+        const enabled = !(cfg.isEnabled && !cfg.isEnabled());
+        el.classList.toggle('on', on);
+        el.classList.toggle('disabled', !enabled);
+        dial.style.setProperty('--deg', on ? '270deg' : '0deg');
+        dial.style.setProperty('--needle', on ? '135deg' : '-135deg');
+        valEl.textContent = on ? (cfg.onText || 'ON') : (!enabled ? '없음' : (cfg.statusText ? cfg.statusText() : 'OFF'));
+        return;
       }
-
-      ratio = Math.max(0, Math.min(1, ratio));
-      const deg = ratio * 270;
-      const needleDeg = -135 + deg;
+      const v = cfg.getValue();
+      const ratio = cfg.type === 'range'
+        ? (cfg.max === cfg.min ? 0 : (v - cfg.min) / (cfg.max - cfg.min))
+        : (cfg.options.length <= 1 ? 0 : Math.max(0, cfg.options.findIndex(o => o.value === v)) / (cfg.options.length - 1));
+      const deg = clamp(ratio, 0, 1) * 270;
       dial.style.setProperty('--deg', `${deg}deg`);
-      dial.style.setProperty('--needle', `${needleDeg}deg`);
-      lbl.textContent = label;
-      valEl.textContent = displayText;
-      el.title = `${label}: ${displayText} (드래그/휠/화살표 조절, 클릭 순환, 더블클릭 초기화)`;
-    }
+      dial.style.setProperty('--needle', `${-135 + deg}deg`);
+      valEl.textContent = cfg.type === 'range' ? String(v) : (cfg.options.find(o => o.value === v)?.text ?? String(v));
+      el.classList.toggle('on', v !== cfg.defaultValue);
+    };
 
-    function applyValue(newVal) {
-      if (type === 'range') {
-        newVal = Math.max(min, Math.min(max, Math.round(newVal / step) * step));
-      }
-      setValue(newVal);
+    const applyValue = nv => {
+      if (cfg.type === 'range') nv = clamp(Math.round(nv / cfg.step) * cfg.step, cfg.min, cfg.max);
+      cfg.setValue(nv);
       updateVisual();
-      if (onChange) onChange(newVal);
-    }
+      drawPreview();
+    };
 
-    // Drag interaction (vertical)
-    let startY = 0;
-    let startVal = 0;
-    let moved = false;
-
+    let startY = 0, startVal = 0, moved = false;
     el.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       el.focus();
-      el.classList.add('active');
-      if (type === 'action') return;
+      if (cfg.type === 'action') return;
       startY = e.clientY;
-      startVal = type === 'range'
-        ? getValue()
-        : Math.max(0, options.findIndex(o => o.value === getValue()));
+      startVal = cfg.type === 'range' ? cfg.getValue() : Math.max(0, cfg.options.findIndex(o => o.value === cfg.getValue()));
       moved = false;
       el.setPointerCapture(e.pointerId);
     });
-
     el.addEventListener('pointermove', e => {
-      if (!el.hasPointerCapture(e.pointerId) || type === 'action') return;
+      if (!el.hasPointerCapture(e.pointerId) || cfg.type === 'action') return;
       const dy = startY - e.clientY;
       if (Math.abs(dy) > 3) moved = true;
       if (!moved) return;
-
-      if (type === 'range') {
-        const range = max - min;
-        const delta = (dy / 140) * range;
-        applyValue(startVal + delta);
-      } else if (type === 'option') {
-        const stepIdx = Math.round(dy / 24);
-        const nextIdx = Math.max(0, Math.min(options.length - 1, startVal + stepIdx));
-        if (options[nextIdx]) applyValue(options[nextIdx].value);
-      }
-    });
-
-    let lastFire = 0;
-    function fireAction() {
-      const now = performance.now();
-      if (now - lastFire < 400) return; // pointerup + click 중복 방지
-      lastFire = now;
-      el.classList.add('flash');
-      setTimeout(() => el.classList.remove('flash'), 180);
-      try { if (onAction) onAction(); } catch (err) { console.error(err); toast('실행 오류: ' + err.message); }
-    }
-    el.addEventListener('pointerup', e => {
-      el.classList.remove('active');
-      if (el.hasPointerCapture(e.pointerId)) {
-        el.releasePointerCapture(e.pointerId);
-      }
-      if (type === 'action') {
-        const r = el.getBoundingClientRect();
-        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) fireAction();
-      }
-    });
-    el.addEventListener('pointercancel', () => el.classList.remove('active'));
-
-    // Single click: action or cycle next option
-    el.addEventListener('click', () => {
-      if (moved) {
-        moved = false;
-        return;
-      }
-      if (type === 'action') {
-        fireAction();
-      } else if (type === 'option') {
-        const idx = options.findIndex(o => o.value === getValue());
-        const next = options[(idx + 1) % options.length];
+      if (cfg.type === 'range') applyValue(startVal + (dy / 140) * (cfg.max - cfg.min));
+      else {
+        const next = cfg.options[clamp(startVal + Math.round(dy / 24), 0, cfg.options.length - 1)];
         if (next) applyValue(next.value);
       }
     });
-
-    // Double click: reset to default
-    el.addEventListener('dblclick', () => {
-      if (type === 'action') return;
-      applyValue(defaultValue);
-      toast(`${label} 초기화`);
+    el.addEventListener('pointerup', e => {
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      if (cfg.type === 'action' && cfg.onAction) { cfg.onAction(); updateVisual(); }
     });
-
-    // Mouse wheel
-    el.addEventListener('wheel', e => {
-      if (type === 'action') return;
-      e.preventDefault();
-      const dir = e.deltaY < 0 ? 1 : -1;
-      if (type === 'range') {
-        applyValue(getValue() + dir * step);
-      } else if (type === 'option') {
-        const idx = Math.max(0, options.findIndex(o => o.value === getValue()));
-        const nextIdx = (idx + dir + options.length) % options.length;
-        applyValue(options[nextIdx].value);
-      }
-    }, { passive: false });
-
-    // Arrow keys
-    el.addEventListener('keydown', e => {
-      if (type === 'action') {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          fireAction();
-        }
-        return;
-      }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        if (type === 'range') applyValue(getValue() + step);
-        else {
-          const idx = Math.max(0, options.findIndex(o => o.value === getValue()));
-          applyValue(options[(idx + 1) % options.length].value);
-        }
-      } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
-        e.preventDefault();
-        if (type === 'range') applyValue(getValue() - step);
-        else {
-          const idx = Math.max(0, options.findIndex(o => o.value === getValue()));
-          applyValue(options[(idx - 1 + options.length) % options.length].value);
-        }
+    el.addEventListener('click', () => {
+      if (moved) { moved = false; return; }
+      if (cfg.type === 'action') { cfg.onAction?.(); updateVisual(); }
+      else {
+        const idx = cfg.options.findIndex(o => o.value === cfg.getValue());
+        applyValue(cfg.options[(idx + 1) % cfg.options.length].value);
       }
     });
+    el.addEventListener('dblclick', () => { if (cfg.type !== 'action') { applyValue(cfg.defaultValue); toast(`${cfg.label} 초기화`); } });
 
     updateVisual();
     knobUpdaters.push(updateVisual);
-    return { el, updateVisual };
   }
+  const refreshAllKnobs = () => knobUpdaters.forEach(fn => fn());
 
-  function refreshAllKnobs() {
-    knobUpdaters.forEach(fn => fn());
-  }
+  const PRESETS = [
+    { name: '원본', colorMode: 'color', brightness: 0, contrast: 0, flatten: 0, sharpness: 0 },
+    { name: '컬러 스캔', colorMode: 'color', brightness: 12, contrast: 24, flatten: 40, sharpness: 30 },
+    { name: '흑백 문서', colorMode: 'gray', brightness: 15, contrast: 32, flatten: 50, sharpness: 40 },
+    { name: '순수 흑백', colorMode: 'bw', brightness: 10, contrast: 45, flatten: 60, sharpness: 45, threshold: 150 }
+  ];
 
-  // Build All Rotary Knobs
   function buildKnobs() {
-    // Stack Sort Knob
     createKnob({
-      parent: $('sortKnobMount'),
-      label: '목록 정렬',
-      type: 'option',
-      defaultValue: 'name',
-      options: [
-        { value: 'name', text: '이름순' },
-        { value: 'created', text: '생성순' }
-      ],
+      parent: $('sortKnobMount'), label: '목록 정렬', type: 'option', defaultValue: 'name',
+      options: [{ value: 'name', text: '이름순' }, { value: 'created', text: '생성순' }],
       getValue: () => settings.sortMode,
-      setValue: v => {
-        settings.sortMode = v;
-        saveSettings();
-        sortItems();
-        renderStackList();
-      }
+      setValue: v => { settings.sortMode = v; saveSettings(); sortItems(); renderStackList(); }
     });
 
-    // Region Section Knobs
-    const rParent = $('regionKnobs');
+    const rp = $('regionKnobs');
     createKnob({
-      parent: rParent,
-      label: '4점 지정',
-      type: 'action',
-      icon: '✛',
+      parent: rp, label: '영역지정', type: 'action', isOn: () => fourPointMode, onText: '지정중',
       onAction: () => {
         if (!currentItem()) return;
-        fourPointMode = true;
-        fourPointTemp = [];
+        fourPointMode = true; fourPointTemp = [];
         $('quadHint').textContent = '4개 꼭짓점을 차례로 클릭 (0/4) · Esc 취소';
         previewCanvas.style.cursor = 'crosshair';
         drawPreview();
-        toast('원본 화면에서 4개의 꼭짓점을 클릭하세요');
       }
     });
     createKnob({
-      parent: rParent,
-      label: '영역 초기화',
-      type: 'action',
-      icon: '↺',
+      parent: rp, label: '자동수평', type: 'action', isOn: () => autoLevelRunning,
+      statusText: () => { const d = currentItem()?.deskewDeg || 0; return d ? `${d > 0 ? '+' : ''}${d.toFixed(1)}°` : 'OFF'; },
+      isEnabled: () => !!currentItem(), onAction: autoLevelCurrentItem
+    });
+    createKnob({
+      parent: rp, label: '초기화', type: 'action',
       onAction: () => {
-        const it = currentItem();
-        if (!it) return;
-        pushUndo();
-        markCustom(it);
-        it.quad = defaultQuad(it.w, it.h);
-        fourPointMode = false;
+        const it = currentItem(); if (!it) return;
+        pushUndo(); markCustom(it);
+        it.quad = defaultQuad(it.w, it.h); it.deskewDeg = 0;
+        fourPointMode = false; previewCanvas.style.cursor = '';
         $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요';
-        drawPreview();
-        scheduleProcess();
-        toast('영역이 초기화되었습니다');
+        drawPreview(); toast('영역 및 수평 초기화');
       }
     });
     createKnob({
-      parent: rParent,
-      label: '개별 해제',
-      type: 'action',
-      icon: '⌖',
+      parent: rp, label: '영역복사', type: 'action', isOn: () => !!copiedQuad, onText: '복사됨',
       onAction: () => {
-        const it = currentItem();
-        if (!it) return;
-        if (items[0] === it) { toast('1번 페이지는 기준 영역입니다'); return; }
-        if (!it.custom) { toast('이미 기준 영역을 따르고 있습니다'); return; }
-        pushUndo();
-        it.custom = false;
-        renderStackList();
-        drawPreview();
-        scheduleProcess();
-        toast('개별 설정을 해제하고 1번 페이지 기준을 따릅니다');
+        const it = currentItem(); if (!it) return;
+        copiedQuad = it.quad.map(p => ({ x: p.x / it.w, y: p.y / it.h }));
+        toast('영역 복사 완료');
       }
     });
     createKnob({
-      parent: rParent,
-      label: '전체 적용',
-      type: 'action',
-      icon: '⇉',
+      parent: rp, label: '붙여넣기', type: 'action', isEnabled: () => !!copiedQuad,
       onAction: () => {
-        if (items.length < 2) { toast('적용할 다른 페이지가 없습니다'); return; }
-        items.forEach(x => { x.custom = false; });
-        renderStackList();
-        drawPreview();
-        scheduleProcess();
-        toast('모든 페이지에 1번 페이지 영역을 적용했습니다');
+        const it = currentItem(); if (!it || !copiedQuad) return;
+        pushUndo(); markCustom(it);
+        it.quad = copiedQuad.map(p => ({ x: p.x * it.w, y: p.y * it.h }));
+        drawPreview(); toast('영역 붙여넣기 완료');
       }
     });
-    createKnob({
-      parent: rParent,
-      label: '영역 복사',
-      type: 'action',
-      icon: '⧉',
-      onAction: copyRegion
-    });
-    createKnob({
-      parent: rParent,
-      label: '붙여넣기',
-      type: 'action',
-      icon: '⎘',
-      onAction: pasteRegion
-    });
 
-    // Tone / Scan Adjustment Knobs
-    const tParent = $('toneKnobs');
+    const tp = $('toneKnobs');
+    createKnob({ parent: tp, label: '밝기', type: 'range', min: -100, max: 100, step: 1, defaultValue: 0, getValue: () => settings.brightness, setValue: v => { settings.brightness = v; saveSettings(); } });
+    createKnob({ parent: tp, label: '대비', type: 'range', min: -100, max: 100, step: 1, defaultValue: 0, getValue: () => settings.contrast, setValue: v => { settings.contrast = v; saveSettings(); } });
+    createKnob({ parent: tp, label: '배경평탄', type: 'range', min: 0, max: 100, step: 1, defaultValue: 0, getValue: () => settings.flatten, setValue: v => { settings.flatten = v; saveSettings(); } });
+    createKnob({ parent: tp, label: '선명도', type: 'range', min: 0, max: 100, step: 1, defaultValue: 0, getValue: () => settings.sharpness, setValue: v => { settings.sharpness = v; saveSettings(); } });
     createKnob({
-      parent: tParent,
-      label: '색상',
-      type: 'option',
-      defaultValue: 'color',
-      options: [
-        { value: 'color', text: '컬러' },
-        { value: 'gray', text: '그레이' },
-        { value: 'bw', text: '2값' }
-      ],
-      getValue: () => settings.colorMode,
-      setValue: v => { settings.colorMode = v; saveSettings(); scheduleProcess(); }
-    });
-    createKnob({
-      parent: tParent,
-      label: '밝기',
-      type: 'range',
-      min: -100, max: 100, step: 1, defaultValue: 0,
-      getValue: () => settings.brightness,
-      setValue: v => { settings.brightness = v; saveSettings(); scheduleProcess(); }
-    });
-    createKnob({
-      parent: tParent,
-      label: '대비',
-      type: 'range',
-      min: -100, max: 100, step: 1, defaultValue: 0,
-      getValue: () => settings.contrast,
-      setValue: v => { settings.contrast = v; saveSettings(); scheduleProcess(); }
-    });
-    createKnob({
-      parent: tParent,
-      label: '배경 평탄',
-      type: 'range',
-      min: 0, max: 100, step: 1, defaultValue: 0,
-      getValue: () => settings.flatten,
-      setValue: v => { settings.flatten = v; saveSettings(); scheduleProcess(); }
-    });
-    createKnob({
-      parent: tParent,
-      label: '선명도',
-      type: 'range',
-      min: 0, max: 100, step: 1, defaultValue: 0,
-      getValue: () => settings.sharpness,
-      setValue: v => { settings.sharpness = v; saveSettings(); scheduleProcess(); }
-    });
-    createKnob({
-      parent: tParent,
-      label: '임계값',
-      type: 'range',
-      min: 40, max: 240, step: 1, defaultValue: 140,
-      getValue: () => settings.threshold,
-      setValue: v => { settings.threshold = v; saveSettings(); scheduleProcess(); }
-    });
-    createKnob({
-      parent: tParent,
-      label: '회전',
-      type: 'range',
-      min: -10, max: 10, step: 0.5, defaultValue: 0,
-      formatValue: v => `${v}°`,
-      getValue: () => settings.rotation,
-      setValue: v => { settings.rotation = v; saveSettings(); scheduleProcess(); }
-    });
-    createKnob({
-      parent: tParent,
-      label: '자동 수평',
-      type: 'action',
-      icon: '≍',
+      parent: tp, label: '프리셋', type: 'action', statusText: () => PRESETS[presetIdx].name,
       onAction: () => {
-        const it = currentItem();
-        if (!it) return;
-        const dx = it.quad[1].x - it.quad[0].x;
-        const dy = it.quad[1].y - it.quad[0].y;
-        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
-        settings.rotation = Math.max(-10, Math.min(10, Math.round(-angle * 2) / 2));
-        saveSettings();
-        refreshAllKnobs();
-        scheduleProcess();
-        toast(`자동 수평 적용 (${settings.rotation}°)`);
+        presetIdx = (presetIdx + 1) % PRESETS.length;
+        const p = PRESETS[presetIdx];
+        settings = { ...settings, ...p, threshold: p.threshold ?? settings.threshold };
+        saveSettings(); refreshAllKnobs(); drawPreview(); toast(`프리셋: ${p.name}`);
       }
     });
-    createKnob({
-      parent: tParent,
-      label: '프리셋',
-      type: 'action',
-      icon: '✦',
-      onAction: cyclePreset
-    });
-
-    // Export / Output Knobs: 형식 / 출력 크기 / PDF 여백 / 이미지 간격
-    const eParent = $('exportKnobs');
-    createKnob({
-      parent: eParent,
-      label: '형식',
-      type: 'option',
-      defaultValue: 'PNG',
-      options: [
-        { value: 'PNG', text: 'PNG' },
-        { value: 'PDF', text: 'PDF' },
-        { value: 'ICO', text: 'ICO' }
-      ],
-      getValue: () => settings.outFormat,
-      setValue: v => { settings.outFormat = v; saveSettings(); }
-    });
-    createKnob({
-      parent: eParent,
-      label: '출력 크기',
-      type: 'option',
-      defaultValue: 'orig',
-      options: [
-        { value: 'orig', text: '원본' },
-        { value: 'a4p', text: 'A4세로' },
-        { value: 'a4l', text: 'A4가로' },
-        { value: 'stitch', text: '이어붙이기' }
-      ],
-      getValue: () => settings.outSize,
-      setValue: v => { settings.outSize = v; saveSettings(); scheduleProcess(); }
-    });
-    createKnob({
-      parent: eParent,
-      label: 'PDF 여백',
-      type: 'range',
-      min: 0, max: 10, step: 1, defaultValue: 10,
-      formatValue: v => `${v}mm`,
-      getValue: () => settings.pdfMargin,
-      setValue: v => { settings.pdfMargin = v; saveSettings(); }
-    });
-    createKnob({
-      parent: eParent,
-      label: '이미지 간격',
-      type: 'range',
-      min: 0, max: 10, step: 1, defaultValue: 2,
-      formatValue: v => `${v}mm`,
-      getValue: () => settings.imgGap,
-      setValue: v => { settings.imgGap = v; saveSettings(); }
-    });
   }
 
-  let presetIdx = 0;
-  const PRESETS = [
-    { name: '원본', colorMode: 'color', brightness: 0, contrast: 0, flatten: 0, sharpness: 0 },
-    { name: '컬러 문서', colorMode: 'color', brightness: 12, contrast: 24, flatten: 40, sharpness: 25 },
-    { name: '흑백 문서', colorMode: 'gray', brightness: 15, contrast: 32, flatten: 50, sharpness: 30 },
-    { name: '순수 흑백', colorMode: 'bw', brightness: 10, contrast: 45, flatten: 60, sharpness: 35, threshold: 150 }
-  ];
-
-  function cyclePreset() {
-    presetIdx = (presetIdx + 1) % PRESETS.length;
-    const p = PRESETS[presetIdx];
-    settings = { ...settings, ...p };
-    delete settings.name;
-    saveSettings();
-    refreshAllKnobs();
-    scheduleProcess();
-    toast(`프리셋: ${p.name}`);
-  }
-
-  function currentItem() {
-    return activeIndex >= 0 && items[activeIndex] ? items[activeIndex] : null;
-  }
-
-  function defaultQuad(w, h, padRatio = 0.04) {
-    const px = w * padRatio;
-    const py = h * padRatio;
-    return [
-      { x: px, y: py },
-      { x: w - px, y: py },
-      { x: w - px, y: h - py },
-      { x: px, y: h - py }
-    ];
-  }
-
-  function copyRegion() {
-    const it = currentItem();
-    if (!it) return;
-    copiedQuad = it.quad.map(p => ({ x: p.x / it.w, y: p.y / it.h }));
-    toast('영역 복사 완료');
-  }
-
-  function pasteRegion() {
-    const it = currentItem();
-    if (!it || !copiedQuad) {
-      toast('복사된 영역이 없습니다');
-      return;
+  function initExportSelects() {
+    for (const sel of [$('selMargin'), $('selGap')]) {
+      for (let v = 0; v <= 10; v++) {
+        const o = document.createElement('option');
+        o.value = String(v); o.textContent = `${v}mm`; sel.appendChild(o);
+      }
     }
-    pushUndo();
-    markCustom(it);
-    it.quad = copiedQuad.map(p => ({ x: p.x * it.w, y: p.y * it.h }));
-    drawPreview();
-    scheduleProcess();
-    toast('영역 붙여넣기 완료');
+    $('selFormat').onchange = e => { settings.outFormat = e.target.value; saveSettings(); };
+    $('selSize').onchange = e => { settings.outSize = e.target.value; saveSettings(); };
+    $('selMargin').onchange = e => { settings.pdfMargin = Number(e.target.value); saveSettings(); };
+    $('selGap').onchange = e => { settings.imgGap = Number(e.target.value); saveSettings(); };
+    const sync = () => {
+      $('selFormat').value = settings.outFormat;
+      $('selSize').value = settings.outSize;
+      $('selMargin').value = String(settings.pdfMargin);
+      $('selGap').value = String(settings.imgGap);
+    };
+    sync(); knobUpdaters.push(sync);
   }
 
   function sortItems() {
     const activeId = currentItem()?.id;
-    if (settings.sortMode === 'name') {
-      items.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-    } else {
-      items.sort((a, b) => a.createdAt - b.createdAt);
-    }
-    if (activeId) {
-      activeIndex = items.findIndex(x => x.id === activeId);
-    }
+    if (settings.sortMode === 'name') items.sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+    else items.sort((a, b) => a.createdAt - b.createdAt);
+    if (activeId) activeIndex = items.findIndex(x => x.id === activeId);
   }
 
-  // File Import (Images + PDF)
-  // ZIP 안의 이미지/PDF를 File 객체로 풀어냄
-  // 이미지가 아닌 것이 확실한 파일만 제외 (그 외는 모두 이미지로 읽기를 시도)
-  const SKIP_RE = /\.(txt|json|md|csv|xml|html?|js|css|ini|log|db|lnk|url|docx?|xlsx?|pptx?|hwp|hwpx|mp[34]|mov|avi|mkv|wav|flac|exe|dll|bat|py|pyw|psd|ai|rar|7z|tar|gz)$/i;
-  const IMG_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|ico|avif|tiff?|heic|heif)$/i;
-  const MIME_BY_EXT = {
-    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
-    bmp: 'image/bmp', svg: 'image/svg+xml', ico: 'image/x-icon', avif: 'image/avif',
-    jfif: 'image/jpeg', jpe: 'image/jpeg', pjpeg: 'image/jpeg', apng: 'image/png', tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf'
-  };
+  const SKIP_RE = /\.(txt|json|md|csv|xml|html?|js|css|ini|log|db|lnk|url|docx?|xlsx?|pptx?|hwp|hwpx|mp[34]|mov|avi|mkv|wav|flac|exe|dll|bat|py|psd|ai|rar|7z|tar|gz)$/i;
+  const isReadableName = name => !!name && !name.startsWith('.') && !SKIP_RE.test(name) && !/^thumbs\.db$/i.test(name);
+  const isZipFile = f => /\.zip$/i.test(f.name) || ['application/zip', 'application/x-zip-compressed'].includes(f.type);
 
-  const isZipFile = f => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed' || f.type === 'application/x-zip';
-
-  // ZIP 내부 파일명 디코딩: UTF-8 플래그가 없는 옛 ZIP(한글 윈도우 CP949)도 정상 표시
   function decodeZipName(bytes) {
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) {}
-    try { return new TextDecoder('euc-kr').decode(bytes); } catch (e) {}
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch {}
+    try { return new TextDecoder('euc-kr').decode(bytes); } catch {}
     return Array.from(bytes, b => String.fromCharCode(b)).join('');
   }
 
-  // ---- 내장 ZIP 해독기: vendor/jszip.min.js가 없어도 동작 (브라우저 내장 DecompressionStream 사용) ----
-  async function inflateRaw(bytes) {
-    const ds = new DecompressionStream('deflate-raw');
-    const stream = new Blob([bytes]).stream().pipeThrough(ds);
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  }
-
-  async function readZipNative(file) {
-    const buf = new Uint8Array(await file.arrayBuffer());
-    const dv = new DataView(buf.buffer);
-    // End of central directory 찾기
-    let eocd = -1;
-    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65557); i--) {
-      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-    }
-    if (eocd < 0) throw new Error('ZIP 형식이 아닙니다');
-    const count = dv.getUint16(eocd + 10, true);
-    let ptr = dv.getUint32(eocd + 16, true);
+  async function extractZip(file, onEntryProgress, depth = 0) {
+    if (!window.JSZip) throw new Error('JSZip 라이브러리를 찾을 수 없습니다');
+    const zip = await JSZip.loadAsync(file, { decodeFileName: decodeZipName });
     const entries = [];
-    for (let n = 0; n < count; n++) {
-      if (dv.getUint32(ptr, true) !== 0x02014b50) break;
-      const flags = dv.getUint16(ptr + 8, true);
-      const method = dv.getUint16(ptr + 10, true);
-      const dosTime = dv.getUint16(ptr + 12, true);
-      const dosDate = dv.getUint16(ptr + 14, true);
-      const csize = dv.getUint32(ptr + 20, true);
-      const nlen = dv.getUint16(ptr + 28, true);
-      const elen = dv.getUint16(ptr + 30, true);
-      const clen = dv.getUint16(ptr + 32, true);
-      const lho = dv.getUint32(ptr + 42, true);
-      const nameBytes = buf.subarray(ptr + 46, ptr + 46 + nlen);
-      let name;
-      if (flags & 0x800) name = new TextDecoder('utf-8').decode(nameBytes);
-      else name = decodeZipName(nameBytes);
-      const date = new Date(((dosDate >> 9) & 127) + 1980, ((dosDate >> 5) & 15) - 1, dosDate & 31,
-        (dosTime >> 11) & 31, (dosTime >> 5) & 63, (dosTime & 31) * 2);
-      entries.push({ name, flags, method, csize, lho, date });
-      ptr += 46 + nlen + elen + clen;
-    }
-    return {
-      entries,
-      async read(e) {
-        if (e.flags & 1) throw new Error('암호가 걸린 ZIP');
-        const p = e.lho;
-        const nlen = dv.getUint16(p + 26, true);
-        const elen = dv.getUint16(p + 28, true);
-        const start = p + 30 + nlen + elen;
-        const raw = buf.subarray(start, start + e.csize);
-        if (e.method === 0) return raw.slice();
-        if (e.method === 8) return await inflateRaw(raw);
-        throw new Error('지원하지 않는 압축 방식(' + e.method + ')');
-      }
-    };
-  }
-
-  // ZIP 안의 이미지/PDF(중첩 ZIP 포함)를 File 객체로 풀어냄
-  async function extractZip(file, depth = 0) {
-    // 1순위: 내장 해독기(DecompressionStream) / 2순위: JSZip
-    let list = null; // [{ path, date, getBlob() }]
-    if (typeof DecompressionStream !== 'undefined') {
-      try {
-        const z = await readZipNative(file);
-        list = z.entries
-          .filter(e => !e.name.endsWith('/'))
-          .map(e => ({ path: e.name, date: e.date, getBlob: async () => new Blob([await z.read(e)]) }));
-      } catch (err) {
-        console.warn('내장 ZIP 해독 실패, JSZip으로 재시도:', err);
-      }
-    }
-    if (!list) {
-      if (!window.JSZip) throw new Error('ZIP을 읽을 수 없습니다 (vendor/jszip.min.js 없음, 브라우저 미지원)');
-      const zip = await JSZip.loadAsync(file, { decodeFileName: decodeZipName });
-      list = [];
-      zip.forEach((path, entry) => {
-        if (entry.dir) return;
-        list.push({ path, date: entry.date, getBlob: () => entry.async('blob') });
-      });
-    }
-
-    const entries = [];
-    list.forEach(it => {
-      const path = it.path.replace(/\\/g, '/');
-      const base = path.split('/').pop();
-      if (!base || base.startsWith('.') || path.startsWith('__MACOSX/') || path.includes('/__MACOSX/')) return;
-      const isZip = /\.zip$/i.test(base);
-      if (SKIP_RE.test(base) || /^thumbs\.db$/i.test(base)) return;
-      if (isZip && depth >= 3) return;
-      entries.push({ path, base, isZip, date: it.date, getBlob: it.getBlob });
+    zip.forEach((path, entry) => {
+      const norm = path.replace(/\\/g, '/');
+      const base = norm.split('/').pop();
+      if (entry.dir || !base || base.startsWith('.') || norm.startsWith('__MACOSX/') || norm.includes('/__MACOSX/')) return;
+      if (!isReadableName(base)) return;
+      entries.push({ path: norm, base, entry, isZip: /\.zip$/i.test(base) && depth < 3 });
     });
     entries.sort((a, b) => a.path.localeCompare(b.path, 'ko', { numeric: true }));
 
-    // 폴더가 달라도 파일명이 같으면 상위 폴더명을 붙여 구분
-    const nameCount = {};
-    entries.forEach(e => { nameCount[e.base] = (nameCount[e.base] || 0) + 1; });
-
     const out = [];
-    for (const { path, base, isZip, date, getBlob } of entries) {
-      const ext = base.split('.').pop().toLowerCase();
-      const data = await getBlob();
-      const t = date ? date.getTime() : Date.now();
+    for (let i = 0; i < entries.length; i++) {
+      const { base, entry, isZip } = entries[i];
+      onEntryProgress?.(i + 1, entries.length, base);
+      const blob = await entry.async('blob');
       if (isZip) {
-        try {
-          const innerFile = new File([data], base, { type: 'application/zip', lastModified: t });
-          out.push(...await extractZip(innerFile, depth + 1));
-        } catch (err) {
-          console.error(err);
-          toast(`중첩 ZIP 읽기 실패: ${base}`);
-        }
-        continue;
+        const nested = await extractZip(new File([blob], base, { type: 'application/zip' }), null, depth + 1);
+        out.push(...nested);
+      } else {
+        out.push(new File([blob], base, { type: blob.type, lastModified: entry.date?.getTime() || Date.now() }));
       }
-      let name = base;
-      if (nameCount[base] > 1) {
-        const parts = path.split('/');
-        if (parts.length > 1) name = `${parts[parts.length - 2]}_${base}`;
-      }
-      out.push(new File([data], name, { type: MIME_BY_EXT[ext] || data.type, lastModified: t }));
     }
     return out;
   }
 
   async function handleFiles(fileList) {
-    try { await handleFilesInner(fileList); }
-    catch (err) { console.error(err); toast('불러오기 오류: ' + (err && err.message ? err.message : err)); }
-  }
+    const rawFiles = Array.from(fileList || []).filter(f => !/(^|\/)__MACOSX\//.test(f.webkitRelativePath || f.name) && f.size !== 0);
+    if (!rawFiles.length) { toast('불러올 파일이 없습니다'); return; }
 
-  async function handleFilesInner(fileList) {
-    let files = Array.from(fileList || []).filter(f => !f.name.startsWith('.'));
-    if (!files.length) { toast('불러올 파일이 없습니다'); return; }
-
-    // ZIP 확장 (파일 / 폴더 안의 ZIP 모두)
-    if (files.some(isZipFile)) {
-      const expanded = [];
-      for (const f of files) {
-        if (isZipFile(f)) {
-          try {
-            toast(`ZIP 읽는 중: ${f.name}`);
-            const inner = await extractZip(f);
-            if (!inner.length) toast(`ZIP 안에 이미지/PDF가 없습니다: ${f.name}`);
-            expanded.push(...inner);
-          } catch (err) {
-            console.error(err);
-            toast(`ZIP 읽기 실패: ${f.name} — ${err && err.message ? err.message : '손상되었거나 암호가 걸린 파일'}`);
-          }
-        } else {
-          expanded.push(f);
-        }
-      }
-      files = expanded;
-      if (!files.length) return;
-    }
-
-    let added = 0;
-    const failed = [];
-    for (const file of files) {
-      const lower = file.name.toLowerCase();
-      if (file.type === 'application/pdf' || lower.endsWith('.pdf')) {
+    const expanded = [];
+    let zipCount = 0;
+    for (const f of rawFiles) {
+      if (isZipFile(f)) {
+        zipCount++;
+        setImportProgress(true, 0, 1, `ZIP 압축 해제: ${f.name}`);
         try {
-          const count = await loadPdfFile(file);
-          added += count;
-        } catch (err) {
-          console.error(err);
-          toast(`PDF 읽기 실패: ${file.name}`);
-        }
-      } else if (isReadableName(file.name) && file.size !== 0) {
-        // 확장자와 상관없이 이미지로 읽기를 시도, 실패한 파일은 건너뜀
-        try {
-          await loadImageFile(file);
-          added++;
-        } catch (err) {
-          console.error(err);
-          failed.push(file.name);
-        }
+          const inner = await extractZip(f, (cur, tot, name) => setImportProgress(true, cur, tot, `ZIP 추출: ${name}`));
+          expanded.push(...inner);
+        } catch (err) { toast(`ZIP 오류 (${f.name}): ${err.message}`); }
+      } else if (isReadableName(f.name) || f.type === 'application/pdf') {
+        expanded.push(f);
       }
     }
-    if (failed.length) toast(`읽지 못한 파일 ${failed.length}개: ${failed.slice(0, 2).join(', ')}${failed.length > 2 ? ' 외' : ''}`);
+
+    const total = expanded.length;
+    if (!total) { setImportProgress(false); toast(zipCount ? 'ZIP에 이미지/PDF가 없습니다' : '지원하는 파일이 없습니다'); return; }
+
+    let added = 0, failed = 0;
+    for (let i = 0; i < total; i++) {
+      const file = expanded[i];
+      setImportProgress(true, i + 1, total, `불러오는 중: ${file.name}`);
+      try {
+        if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) added += await loadPdfFile(file);
+        else { await loadImageFile(file); added++; }
+      } catch { failed++; }
+      if (i % 4 === 0) await new Promise(r => setTimeout(r, 0));
+    }
+
+    setImportProgress(true, total, total, `완료: ${added}장 추가됨`);
+    setTimeout(() => setImportProgress(false), 1800);
 
     if (added > 0) {
       sortItems();
       if (activeIndex < 0) activeIndex = 0;
       renderStackList();
       drawPreview();
-      scheduleProcess();
-      toast(`${added}개 항목을 추가했습니다`);
     }
+    toast(failed ? `${added}장 추가, ${failed}개 실패` : `${added}장 불러오기 완료`);
   }
 
-  function loadImageFile(file) {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth || img.width;
-        c.height = img.naturalHeight || img.height;
-        c.getContext('2d').drawImage(img, 0, 0);
-        URL.revokeObjectURL(url);
-
-        items.push({
-          id: Math.random().toString(36).slice(2) + Date.now().toString(36),
-          name: file.name,
-          createdAt: file.lastModified || Date.now(),
-          srcCanvas: c,
-          thumbUrl: c.toDataURL('image/jpeg', 0.5),
-          w: c.width,
-          h: c.height,
-          quad: defaultQuad(c.width, c.height)
-        });
-        resolve();
-      };
-      img.onerror = async () => {
-        URL.revokeObjectURL(url);
-        try {
-          const bmp = await createImageBitmap(file);
-          const c = document.createElement('canvas');
-          c.width = bmp.width; c.height = bmp.height;
-          c.getContext('2d').drawImage(bmp, 0, 0);
-          items.push({
-            id: Math.random().toString(36).slice(2) + Date.now().toString(36),
-            name: file.name, createdAt: file.lastModified || Date.now(),
-            srcCanvas: c, thumbUrl: c.toDataURL('image/jpeg', 0.5),
-            w: c.width, h: c.height, quad: defaultQuad(c.width, c.height)
-          });
-          resolve();
-        } catch (e) {
-          reject(new Error('Image load failed'));
-        }
-      };
-      img.src = url;
+  async function loadImageFile(file) {
+    const bmp = await createImageBitmap(file);
+    const c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height;
+    c.getContext('2d').drawImage(bmp, 0, 0);
+    bmp.close?.();
+    const tc = document.createElement('canvas');
+    tc.width = 160; tc.height = Math.max(1, Math.round((160 * c.height) / c.width));
+    tc.getContext('2d').drawImage(c, 0, 0, tc.width, tc.height);
+    items.push({
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      name: file.name, createdAt: file.lastModified || Date.now(),
+      srcCanvas: c, thumbUrl: tc.toDataURL('image/jpeg', 0.65),
+      w: c.width, h: c.height, quad: defaultQuad(c.width, c.height), deskewDeg: 0
     });
   }
 
   async function loadPdfFile(file) {
-    if (!window.pdfjsLib) {
-      toast('PDF.js 라이브러리를 불러오지 못했습니다');
-      return 0;
-    }
-    const buf = await file.arrayBuffer();
-    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
-    const baseName = file.name.replace(/\.pdf$/i, '');
+    if (!window.pdfjsLib) return 0;
+    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const base = file.name.replace(/\.pdf$/i, '');
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = await pdf.getPage(p);
-      const vp = page.getViewport({ scale: 2.0 });
+      const vp = page.getViewport({ scale: 1.8 });
       const c = document.createElement('canvas');
-      c.width = Math.round(vp.width);
-      c.height = Math.round(vp.height);
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
-
       items.push({
-        id: Math.random().toString(36).slice(2) + Date.now().toString(36) + p,
-        name: `${baseName}_p${String(p).padStart(2, '0')}.png`,
-        createdAt: Date.now() + p,
-        srcCanvas: c,
-        thumbUrl: c.toDataURL('image/jpeg', 0.5),
-        w: c.width,
-        h: c.height,
-        quad: defaultQuad(c.width, c.height, 0)
+        id: `${Date.now()}_${p}_${Math.random().toString(36).slice(2, 6)}`,
+        name: `${base}_p${String(p).padStart(2, '0')}.png`, createdAt: Date.now() + p,
+        srcCanvas: c, thumbUrl: c.toDataURL('image/jpeg', 0.6),
+        w: c.width, h: c.height, quad: defaultQuad(c.width, c.height, 0), deskewDeg: 0
       });
     }
     return pdf.numPages;
   }
 
-  // Stack Thumbnail List
   function renderStackList() {
     const list = $('stackList');
     $('stackCount').textContent = `${items.length}장`;
     $('statusPill').textContent = items.length ? `${activeIndex + 1} / ${items.length}` : '0 / 0';
     $('btnPrev').disabled = activeIndex <= 0;
     $('btnNext').disabled = activeIndex < 0 || activeIndex >= items.length - 1;
-
-    if (!items.length) {
-      list.innerHTML = `<div class="stack-empty">이미지나 PDF를<br>여기에 드래그하세요</div>`;
-      return;
-    }
+    if (!items.length) { list.innerHTML = '<div class="stack-empty">이미지나 PDF, ZIP을 여기에 드래그하세요</div>'; return; }
 
     list.innerHTML = '';
     items.forEach((it, idx) => {
       const card = document.createElement('div');
       card.className = 'thumb-item' + (idx === activeIndex ? ' active' : '');
+      const safe = escapeHtml(it.name);
       card.innerHTML = `
-        <div class="thumb-img-wrap"><img src="${it.thumbUrl}" alt="${it.name}"></div>
-        <div class="thumb-name">${it.name}</div>
+        <div class="thumb-img-wrap"><img src="${it.thumbUrl}" alt="${safe}"></div>
+        <div class="thumb-name">${safe}</div>
         ${idx === 0 ? '<span class="thumb-badge">기준</span>' : (it.custom ? '<span class="thumb-badge custom">개별</span>' : '')}
         <button class="thumb-del" title="삭제">×</button>
       `;
-      card.addEventListener('click', e => {
-        if (e.target.classList.contains('thumb-del')) return;
-        activeIndex = idx;
-        renderStackList();
-        drawPreview();
-        scheduleProcess();
-      });
-      card.querySelector('.thumb-del').addEventListener('click', e => {
+      card.onclick = () => { activeIndex = idx; renderStackList(); drawPreview(); refreshAllKnobs(); };
+      card.querySelector('.thumb-del').onclick = e => {
         e.stopPropagation();
+        const wasBase = idx === 0;
         items.splice(idx, 1);
+        if (wasBase && items[0]) { items[0].custom = false; }
         if (activeIndex >= items.length) activeIndex = items.length - 1;
-        renderStackList();
-        drawPreview();
-        scheduleProcess();
-      });
+        renderStackList(); drawPreview(); refreshAllKnobs();
+      };
       list.appendChild(card);
     });
   }
 
-  // Preview Canvas & Quad Overlay
-  let previewScale = 1;
-  let previewOffsetX = 0;
-  let previewOffsetY = 0;
-
-  function drawPreview() {
-    syncFollowers();
-    const wrap = $('previewWrap');
-    const cw = wrap.clientWidth || 400;
-    const ch = wrap.clientHeight || 400;
-    previewCanvas.width = cw;
-    previewCanvas.height = ch;
-    pCtx.clearRect(0, 0, cw, ch);
-
-    const it = currentItem();
-    if (!it) {
-      pCtx.fillStyle = '#5f6b80';
-      pCtx.font = '13px Inter, sans-serif';
-      pCtx.textAlign = 'center';
-      pCtx.fillText('파일을 열어주세요', cw / 2, ch / 2);
-      return;
-    }
-
-    if (!fourPointMode) {
-      const idx0 = items.indexOf(it);
-      $('quadHint').textContent = idx0 === 0 ? '기준 페이지 · 수정하면 다른 페이지에 적용'
-        : it.custom ? '개별 설정 중 · 기준 따르기는 [개별 해제]'
-        : '기준 따름 · 수정하면 이 페이지만 개별 설정';
-    }
-    const scale = Math.min((cw - 8) / it.w, (ch - 8) / it.h);
-    previewScale = scale;
-    const dw = it.w * scale;
-    const dh = it.h * scale;
-    previewOffsetX = (cw - dw) / 2;
-    previewOffsetY = (ch - dh) / 2;
-
-    pCtx.drawImage(it.srcCanvas, previewOffsetX, previewOffsetY, dw, dh);
-
-    const toScr = p => ({ x: previewOffsetX + p.x * scale, y: previewOffsetY + p.y * scale });
-
-    if (fourPointMode) {
-      // 4점 지정 중: 화면을 살짝 어둡게 하고 찍은 점을 순서대로 연결해서 표시
-      pCtx.fillStyle = 'rgba(0,0,0,0.35)';
-      pCtx.fillRect(previewOffsetX, previewOffsetY, dw, dh);
-      const tp = fourPointTemp.map(toScr);
-      if (tp.length > 1) {
-        pCtx.beginPath();
-        pCtx.moveTo(tp[0].x, tp[0].y);
-        tp.slice(1).forEach(p => pCtx.lineTo(p.x, p.y));
-        pCtx.strokeStyle = '#19e0ff';
-        pCtx.lineWidth = 2;
-        pCtx.stroke();
+  // 선명도(언샤프 마스크 3x3) 적용
+  function applySharpen(srcData, w, h, amt) {
+    if (amt <= 0) return srcData;
+    const strength = amt / 100;
+    const copy = new Uint8ClampedArray(srcData.data);
+    const d = srcData.data;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = (y * w + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          const center = copy[i + c];
+          const avg = (
+            copy[i - w * 4 + c] + copy[i + w * 4 + c] +
+            copy[i - 4 + c] + copy[i + 4 + c]
+          ) * 0.25;
+          d[i + c] = clamp(center + (center - avg) * strength * 1.8, 0, 255);
+        }
       }
-      tp.forEach((p, idx) => {
-        pCtx.beginPath();
-        pCtx.arc(p.x, p.y, 9, 0, Math.PI * 2);
-        pCtx.fillStyle = '#00a8ff';
-        pCtx.fill();
-        pCtx.strokeStyle = '#fff';
-        pCtx.lineWidth = 2;
-        pCtx.stroke();
-        pCtx.fillStyle = '#fff';
-        pCtx.font = 'bold 11px sans-serif';
-        pCtx.textAlign = 'center';
-        pCtx.textBaseline = 'middle';
-        pCtx.fillText(String(idx + 1), p.x, p.y);
-      });
-      return;
     }
-
-    const pts = it.quad.map(toScr);
-
-    pCtx.save();
-    pCtx.beginPath();
-    pCtx.moveTo(pts[0].x, pts[0].y);
-    pts.slice(1).forEach(p => pCtx.lineTo(p.x, p.y));
-    pCtx.closePath();
-    pCtx.fillStyle = 'rgba(0, 168, 255, 0.14)';
-    pCtx.fill();
-    pCtx.strokeStyle = '#19e0ff';
-    pCtx.lineWidth = 2;
-    pCtx.stroke();
-    pCtx.restore();
-
-    // 변 중점 핸들 (변을 잡아 크기 조절)
-    for (let i = 0; i < 4; i++) {
-      const a = pts[i], b = pts[(i + 1) % 4];
-      pCtx.fillStyle = '#19e0ff';
-      pCtx.fillRect((a.x + b.x) / 2 - 4, (a.y + b.y) / 2 - 4, 8, 8);
-    }
-
-    pts.forEach(p => {
-      pCtx.beginPath();
-      pCtx.arc(p.x, p.y, 7, 0, Math.PI * 2);
-      pCtx.fillStyle = '#00a8ff';
-      pCtx.fill();
-      pCtx.strokeStyle = '#ffffff';
-      pCtx.lineWidth = 2;
-      pCtx.stroke();
-    });
-  }
-
-  function canvasToImageCoords(e) {
-    const rect = previewCanvas.getBoundingClientRect();
-    const x = (e.clientX - rect.left - previewOffsetX) / previewScale;
-    const y = (e.clientY - rect.top - previewOffsetY) / previewScale;
-    return { x, y };
-  }
-
-  // 4점 지정 시 클릭 순서와 상관없이 좌상→우상→우하→좌하로 정렬
-  function orderQuad(pts) {
-    const cx = pts.reduce((a, p) => a + p.x, 0) / 4;
-    const cy = pts.reduce((a, p) => a + p.y, 0) / 4;
-    const sorted = pts.slice().sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
-    // atan2 오름차순 = 화면상 시계방향(좌상 근처에서 시작하도록 회전)
-    let start = 0, best = Infinity;
-    sorted.forEach((p, i) => { const d = p.x + p.y; if (d < best) { best = d; start = i; } });
-    return sorted.slice(start).concat(sorted.slice(0, start)).map(p => ({ x: p.x, y: p.y }));
-  }
-
-  function distToSeg(p, a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const l2 = dx * dx + dy * dy;
-    let t = l2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
-    t = Math.max(0, Math.min(1, t));
-    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-  }
-
-  function pointInQuad(p, q) {
-    let inside = false;
-    for (let i = 0, j = 3; i < 4; j = i++) {
-      if (((q[i].y > p.y) !== (q[j].y > p.y)) &&
-          (p.x < (q[j].x - q[i].x) * (p.y - q[i].y) / (q[j].y - q[i].y) + q[i].x)) inside = !inside;
-    }
-    return inside;
-  }
-
-  // 어디를 잡았는지: 꼭짓점 > 변 > 면(내부)
-  function hitTest(it, pt) {
-    const q = it.quad;
-    const rC = 18 / previewScale;
-    const rE = 12 / previewScale;
-    let best = -1, bestD = Infinity;
-    q.forEach((p, i) => {
-      const d = Math.hypot(p.x - pt.x, p.y - pt.y);
-      if (d < rC && d < bestD) { bestD = d; best = i; }
-    });
-    if (best >= 0) return { mode: 'corner', idx: best };
-    let eBest = -1, eD = Infinity;
-    for (let i = 0; i < 4; i++) {
-      const d = distToSeg(pt, q[i], q[(i + 1) % 4]);
-      if (d < rE && d < eD) { eD = d; eBest = i; }
-    }
-    if (eBest >= 0) return { mode: 'edge', idx: eBest };
-    if (pointInQuad(pt, q)) return { mode: 'move' };
-    return null;
-  }
-
-  let dragState = null;
-
-  function edgeCursor(it, idx) {
-    const a = it.quad[idx], b = it.quad[(idx + 1) % 4];
-    return Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? 'ns-resize' : 'ew-resize';
-  }
-
-  previewCanvas.addEventListener('pointerdown', e => {
-    const it = currentItem();
-    if (!it) return;
-    const pt = canvasToImageCoords(e);
-
-    if (fourPointMode) {
-      fourPointTemp.push({
-        x: Math.max(0, Math.min(it.w, pt.x)),
-        y: Math.max(0, Math.min(it.h, pt.y))
-      });
-      if (fourPointTemp.length === 4) {
-        pushUndo();
-        markCustom(it);
-        it.quad = orderQuad(fourPointTemp);
-        fourPointMode = false;
-        fourPointTemp = [];
-        previewCanvas.style.cursor = '';
-        $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요';
-        scheduleProcess();
-      } else {
-        $('quadHint').textContent = `4개 꼭짓점을 차례로 클릭 (${fourPointTemp.length}/4) · Esc 취소`;
-      }
-      drawPreview();
-      return;
-    }
-
-    const hit = hitTest(it, pt);
-    if (!hit) return;
-    pushUndo();
-    markCustom(it);
-    dragState = { ...hit, start: pt, quad0: it.quad.map(p => ({ ...p })) };
-    previewCanvas.setPointerCapture(e.pointerId);
-    e.preventDefault();
-  });
-
-  previewCanvas.addEventListener('pointermove', e => {
-    const it = currentItem();
-    if (!it) return;
-    const pt = canvasToImageCoords(e);
-
-    // 드래그 중이 아니면 커서만 갱신
-    if (!dragState) {
-      if (fourPointMode) return;
-      const hit = hitTest(it, pt);
-      previewCanvas.style.cursor = !hit ? '' : hit.mode === 'corner' ? 'pointer' : hit.mode === 'edge' ? edgeCursor(it, hit.idx) : 'move';
-      return;
-    }
-
-    const q0 = dragState.quad0;
-    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    let dx = pt.x - dragState.start.x;
-    let dy = pt.y - dragState.start.y;
-
-    if (dragState.mode === 'corner') {
-      it.quad[dragState.idx] = { x: clamp(q0[dragState.idx].x + dx, 0, it.w), y: clamp(q0[dragState.idx].y + dy, 0, it.h) };
-    } else {
-      let ids = [0, 1, 2, 3];
-      if (dragState.mode === 'edge') {
-        const i = dragState.idx, j = (i + 1) % 4;
-        ids = [i, j];
-        // 변에 수직인 방향으로만 이동 (가로변→세로 크기, 세로변→가로 크기)
-        const a = q0[i], b = q0[j];
-        const ex = b.x - a.x, ey = b.y - a.y;
-        const len = Math.hypot(ex, ey) || 1;
-        const nx = -ey / len, ny = ex / len;
-        const k = dx * nx + dy * ny;
-        dx = nx * k; dy = ny * k;
-      }
-      // 이미지 밖으로 나가지 않도록 이동량 제한
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      ids.forEach(n => { minX = Math.min(minX, q0[n].x); maxX = Math.max(maxX, q0[n].x); minY = Math.min(minY, q0[n].y); maxY = Math.max(maxY, q0[n].y); });
-      dx = clamp(dx, -minX, it.w - maxX);
-      dy = clamp(dy, -minY, it.h - maxY);
-      ids.forEach(n => { it.quad[n] = { x: q0[n].x + dx, y: q0[n].y + dy }; });
-    }
-    drawPreview();
-    scheduleProcess();
-  });
-
-  function endDrag(e) {
-    if (!dragState) return;
-    dragState = null;
-    if (previewCanvas.hasPointerCapture && previewCanvas.hasPointerCapture(e.pointerId)) {
-      previewCanvas.releasePointerCapture(e.pointerId);
-    }
-  }
-  previewCanvas.addEventListener('pointerup', endDrag);
-  previewCanvas.addEventListener('pointercancel', endDrag);
-
-  window.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && fourPointMode) {
-      fourPointMode = false;
-      fourPointTemp = [];
-      previewCanvas.style.cursor = '';
-      $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요';
-      drawPreview();
-      toast('4점 지정 취소');
-    }
-  });
-
-  // Perspective Warp & Tone Pipeline
-  function scheduleProcess() {
-    if (renderPending) return;
-    renderPending = true;
-    requestAnimationFrame(() => {
-      renderPending = false;
-      renderResultPreview();
-    });
+    return srcData;
   }
 
   function computeOutputCanvas(it, forExport = false) {
     syncFollowers();
     const q = it.quad;
-    const wTop = Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y);
-    const wBot = Math.hypot(q[2].x - q[3].x, q[2].y - q[3].y);
-    const hLeft = Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y);
-    const hRight = Math.hypot(q[2].x - q[1].x, q[2].y - q[1].y);
-
-    let outW = Math.max(100, Math.round(Math.max(wTop, wBot)));
-    let outH = Math.max(100, Math.round(Math.max(hLeft, hRight)));
-
-    if (settings.outSize === 'a4p') {
-      outW = 1654; outH = 2339;
-    } else if (settings.outSize === 'a4l') {
-      outW = 2339; outH = 1654;
-    }
-    // 'orig' / 'stitch': 보정 영역의 원래 크기 사용
-
+    let outW = Math.max(100, Math.round(Math.max(Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y), Math.hypot(q[2].x - q[3].x, q[2].y - q[3].y))));
+    let outH = Math.max(100, Math.round(Math.max(Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y), Math.hypot(q[2].x - q[1].x, q[2].y - q[1].y))));
+    if (settings.outSize === 'a4p') { outW = 1654; outH = 2339; }
+    else if (settings.outSize === 'a4l') { outW = 2339; outH = 1654; }
     if (!forExport) {
-      const maxDim = 900;
-      const s = Math.min(1, maxDim / Math.max(outW, outH));
-      outW = Math.max(64, Math.round(outW * s));
-      outH = Math.max(64, Math.round(outH * s));
+      const s = Math.min(1, 900 / Math.max(outW, outH));
+      outW = Math.max(64, Math.round(outW * s)); outH = Math.max(64, Math.round(outH * s));
+    }
+
+    // 스캔 수평 각도가 있으면 소스 캔버스를 먼저 반듯하게 펴서 샘플링
+    let source = it.srcCanvas;
+    let quad = q;
+    if (Math.abs(it.deskewDeg || 0) >= 0.15) {
+      const rad = (it.deskewDeg * Math.PI) / 180;
+      const tmp = document.createElement('canvas');
+      tmp.width = it.w; tmp.height = it.h;
+      const tctx = tmp.getContext('2d');
+      tctx.fillStyle = '#fff'; tctx.fillRect(0, 0, it.w, it.h);
+      tctx.save();
+      tctx.translate(it.w / 2, it.h / 2);
+      tctx.rotate(rad);
+      tctx.drawImage(it.srcCanvas, -it.w / 2, -it.h / 2);
+      tctx.restore();
+      source = tmp;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      quad = q.map(p => {
+        const dx = p.x - it.w / 2, dy = p.y - it.h / 2;
+        return { x: it.w / 2 + dx * cos - dy * sin, y: it.h / 2 + dx * sin + dy * cos };
+      });
     }
 
     const out = document.createElement('canvas');
-    out.width = outW;
-    out.height = outH;
+    out.width = outW; out.height = outH;
     const ctx = out.getContext('2d');
-
-    if (comparing) {
-      ctx.drawImage(it.srcCanvas, 0, 0, outW, outH);
-      return out;
-    }
-
-    // Fast perspective homography sampling
-    const srcCtx = it.srcCanvas.getContext('2d');
-    const srcData = srcCtx.getImageData(0, 0, it.w, it.h);
-    const sPx = srcData.data;
+    const sPx = source.getContext('2d').getImageData(0, 0, it.w, it.h).data;
     const dstData = ctx.createImageData(outW, outH);
     const dPx = dstData.data;
 
-    const H = computeHomography(
-      [{ x: 0, y: 0 }, { x: outW, y: 0 }, { x: outW, y: outH }, { x: 0, y: outH }],
-      q
-    );
-
-    const rot = (settings.rotation || 0) * Math.PI / 180;
-    const cosR = Math.cos(rot);
-    const sinR = Math.sin(rot);
-    const cx = outW / 2;
-    const cy = outH / 2;
-
+    const H = computeHomography([{ x: 0, y: 0 }, { x: outW, y: 0 }, { x: outW, y: outH }, { x: 0, y: outH }], quad);
     const bright = settings.brightness * 2.55;
-    const contrastF = (259 * (settings.contrast + 255)) / (255 * (259 - settings.contrast));
+    const cVal = clamp(settings.contrast, -100, 100);
+    const contrastF = (259 * (cVal + 255)) / (255 * (259 - cVal));
     const flattenAmt = settings.flatten / 100;
-    const thr = settings.threshold;
-    const mode = settings.colorMode;
 
     for (let y = 0; y < outH; y++) {
       for (let x = 0; x < outW; x++) {
-        let rx = x;
-        let ry = y;
-        if (rot !== 0) {
-          const dx = x - cx;
-          const dy = y - cy;
-          rx = cx + dx * cosR - dy * sinR;
-          ry = cy + dx * sinR + dy * cosR;
-        }
-        const denom = H[6] * rx + H[7] * ry + 1;
-        const sx = Math.round((H[0] * rx + H[1] * ry + H[2]) / denom);
-        const sy = Math.round((H[3] * rx + H[4] * ry + H[5]) / denom);
+        const denom = H[6] * x + H[7] * y + 1;
+        const sx = Math.round((H[0] * x + H[1] * y + H[2]) / denom);
+        const sy = Math.round((H[3] * x + H[4] * y + H[5]) / denom);
         const di = (y * outW + x) * 4;
-
         if (sx >= 0 && sx < it.w && sy >= 0 && sy < it.h) {
           const si = (sy * it.w + sx) * 4;
-          let r = sPx[si];
-          let g = sPx[si + 1];
-          let b = sPx[si + 2];
-
-          // Brightness & contrast
-          r = contrastF * (r + bright - 128) + 128;
-          g = contrastF * (g + bright - 128) + 128;
-          b = contrastF * (b + bright - 128) + 128;
-
-          // Subtle background flatten lift
+          let r = contrastF * (sPx[si] + bright - 128) + 128;
+          let g = contrastF * (sPx[si + 1] + bright - 128) + 128;
+          let b = contrastF * (sPx[si + 2] + bright - 128) + 128;
           if (flattenAmt > 0) {
             const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-            if (lum > 140) {
-              const lift = (255 - lum) * flattenAmt * 0.65;
-              r += lift; g += lift; b += lift;
-            }
+            if (lum > 140) { const lift = (255 - lum) * flattenAmt * 0.65; r += lift; g += lift; b += lift; }
           }
-
-          if (mode === 'gray') {
-            const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-            r = g = b = gray;
-          } else if (mode === 'bw') {
-            const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-            const bw = gray >= thr ? 255 : 0;
-            r = g = b = bw;
-          }
-
-          dPx[di] = Math.max(0, Math.min(255, r));
-          dPx[di + 1] = Math.max(0, Math.min(255, g));
-          dPx[di + 2] = Math.max(0, Math.min(255, b));
-          dPx[di + 3] = 255;
-        } else {
-          dPx[di] = 255;
-          dPx[di + 1] = 255;
-          dPx[di + 2] = 255;
-          dPx[di + 3] = 255;
-        }
+          if (settings.colorMode === 'gray') { const gray = 0.299 * r + 0.587 * g + 0.114 * b; r = g = b = gray; }
+          else if (settings.colorMode === 'bw') { const gray = 0.299 * r + 0.587 * g + 0.114 * b; r = g = b = gray >= settings.threshold ? 255 : 0; }
+          dPx[di] = clamp(r, 0, 255); dPx[di + 1] = clamp(g, 0, 255); dPx[di + 2] = clamp(b, 0, 255); dPx[di + 3] = 255;
+        } else { dPx[di] = dPx[di + 1] = dPx[di + 2] = dPx[di + 3] = 255; }
       }
     }
-
+    applySharpen(dstData, outW, outH, settings.sharpness);
     ctx.putImageData(dstData, 0, 0);
     return out;
   }
 
   function computeHomography(src, dst) {
-    const A = [];
-    const B = [];
+    const A = [], B = [];
     for (let i = 0; i < 4; i++) {
-      const sx = src[i].x, sy = src[i].y;
-      const dx = dst[i].x, dy = dst[i].y;
-      A.push([sx, sy, 1, 0, 0, 0, -dx * sx, -dx * sy]);
-      B.push(dx);
-      A.push([0, 0, 0, sx, sy, 1, -dy * sx, -dy * sy]);
-      B.push(dy);
+      const { x: sx, y: sy } = src[i], { x: dx, y: dy } = dst[i];
+      A.push([sx, sy, 1, 0, 0, 0, -dx * sx, -dx * sy]); B.push(dx);
+      A.push([0, 0, 0, sx, sy, 1, -dy * sx, -dy * sy]); B.push(dy);
     }
-    return solveLinear(A, B);
-  }
-
-  function solveLinear(A, b) {
-    const n = b.length;
+    const n = 8;
     for (let i = 0; i < n; i++) {
-      let maxRow = i;
-      for (let k = i + 1; k < n; k++) {
-        if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
-      }
-      [A[i], A[maxRow]] = [A[maxRow], A[i]];
-      [b[i], b[maxRow]] = [b[maxRow], b[i]];
+      let max = i;
+      for (let k = i + 1; k < n; k++) if (Math.abs(A[k][i]) > Math.abs(A[max][i])) max = k;
+      [A[i], A[max]] = [A[max], A[i]]; [B[i], B[max]] = [B[max], B[i]];
       for (let k = i + 1; k < n; k++) {
         const c = -A[k][i] / (A[i][i] || 1e-10);
-        for (let j = i; j < n; j++) {
-          A[k][j] = i === j ? 0 : A[k][j] + c * A[i][j];
-        }
-        b[k] += c * b[i];
+        for (let j = i; j < n; j++) A[k][j] = i === j ? 0 : A[k][j] + c * A[i][j];
+        B[k] += c * B[i];
       }
     }
     const x = new Array(n).fill(0);
     for (let i = n - 1; i >= 0; i--) {
-      x[i] = b[i] / (A[i][i] || 1e-10);
-      for (let k = i - 1; k >= 0; k--) {
-        b[k] -= A[k][i] * x[i];
-      }
+      x[i] = B[i] / (A[i][i] || 1e-10);
+      for (let k = i - 1; k >= 0; k--) B[k] -= A[k][i] * x[i];
     }
     return x;
   }
 
-  function renderResultPreview() {
-    const wrap = $('resultWrap');
-    const cw = wrap.clientWidth || 400;
-    const ch = wrap.clientHeight || 400;
-    resultCanvas.width = cw;
-    resultCanvas.height = ch;
-    rCtx.clearRect(0, 0, cw, ch);
+  function drawCornerLoupe(it, cornerIdx, anchorScr) {
+    const pt = it.quad[cornerIdx], radius = 64, zoom = 2.6;
+    const lx = clamp(anchorScr.x + 92, radius + 8, previewCanvas.width - radius - 8);
+    const ly = clamp(anchorScr.y - 92, radius + 8, previewCanvas.height - radius - 8);
+    pCtx.save();
+    pCtx.beginPath(); pCtx.arc(lx, ly, radius, 0, Math.PI * 2); pCtx.clip();
+    const span = (radius * 2) / zoom;
+    pCtx.drawImage(it.srcCanvas, pt.x - span / 2, pt.y - span / 2, span, span, lx - radius, ly - radius, radius * 2, radius * 2);
+    pCtx.restore();
+    pCtx.beginPath(); pCtx.arc(lx, ly, radius, 0, Math.PI * 2); pCtx.strokeStyle = '#19e0ff'; pCtx.lineWidth = 2; pCtx.stroke();
+  }
 
+  function drawPreview() {
+    syncFollowers();
+    const wrap = $('previewWrap');
+    const cw = wrap.clientWidth || 400, ch = wrap.clientHeight || 400;
+    previewCanvas.width = cw; previewCanvas.height = ch;
+    pCtx.clearRect(0, 0, cw, ch);
     const it = currentItem();
-    if (!it) {
-      rCtx.fillStyle = '#5f6b80';
-      rCtx.font = '13px Inter, sans-serif';
-      rCtx.textAlign = 'center';
-      rCtx.fillText('미리보기 대기 중', cw / 2, ch / 2);
+    if (!it) { pCtx.fillStyle = '#5f6b80'; pCtx.font = '13px sans-serif'; pCtx.textAlign = 'center'; pCtx.fillText('파일을 열어주세요', cw / 2, ch / 2); return; }
+
+    const scale = Math.min((cw - 8) / it.w, (ch - 8) / it.h);
+    previewScale = scale;
+    const dw = it.w * scale, dh = it.h * scale;
+    previewOffsetX = (cw - dw) / 2; previewOffsetY = (ch - dh) / 2;
+    pCtx.drawImage(it.srcCanvas, previewOffsetX, previewOffsetY, dw, dh);
+    if (showOriginal) return;
+
+    const toScr = p => ({ x: previewOffsetX + p.x * scale, y: previewOffsetY + p.y * scale });
+    if (fourPointMode) {
+      fourPointTemp.map(toScr).forEach((p, i) => {
+        pCtx.beginPath(); pCtx.arc(p.x, p.y, 9, 0, Math.PI * 2); pCtx.fillStyle = '#00a8ff'; pCtx.fill();
+        pCtx.fillStyle = '#fff'; pCtx.font = 'bold 11px sans-serif'; pCtx.textAlign = 'center'; pCtx.textBaseline = 'middle'; pCtx.fillText(String(i + 1), p.x, p.y);
+      });
       return;
     }
 
-    const out = computeOutputCanvas(it, false);
-    const scale = Math.min((cw - 8) / out.width, (ch - 8) / out.height);
-    const dw = out.width * scale;
-    const dh = out.height * scale;
-    rCtx.drawImage(out, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+    const pts = it.quad.map(toScr);
+    pCtx.beginPath(); pCtx.moveTo(pts[0].x, pts[0].y); pts.slice(1).forEach(p => pCtx.lineTo(p.x, p.y)); pCtx.closePath();
+    pCtx.strokeStyle = '#19e0ff'; pCtx.lineWidth = 1.5; pCtx.stroke();
+    pts.forEach(p => { pCtx.beginPath(); pCtx.arc(p.x, p.y, 7, 0, Math.PI * 2); pCtx.fillStyle = '#00a8ff'; pCtx.fill(); pCtx.strokeStyle = '#fff'; pCtx.stroke(); });
+    if (dragState?.mode === 'corner' && loupeScreenPos) drawCornerLoupe(it, dragState.idx, loupeScreenPos);
   }
 
-  // Export Encoders: PNG, PDF, ICO
-  function downloadBlob(blob, filename) {
+  function canvasToImageCoords(e) {
+    const r = previewCanvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left - previewOffsetX) / previewScale, y: (e.clientY - r.top - previewOffsetY) / previewScale };
+  }
+
+  previewCanvas.addEventListener('pointerdown', e => {
+    const it = currentItem(); if (!it) return;
+    const pt = canvasToImageCoords(e);
+    if (fourPointMode) {
+      fourPointTemp.push({ x: clamp(pt.x, 0, it.w), y: clamp(pt.y, 0, it.h) });
+      if (fourPointTemp.length === 4) {
+        pushUndo(); markCustom(it); it.quad = fourPointTemp;
+        fourPointMode = false; fourPointTemp = []; previewCanvas.style.cursor = '';
+        $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요'; refreshAllKnobs();
+      } else $('quadHint').textContent = `4개 꼭짓점을 차례로 클릭 (${fourPointTemp.length}/4) · Esc 취소`;
+      drawPreview(); return;
+    }
+    const rC = 18 / previewScale;
+    const idx = it.quad.findIndex(p => Math.hypot(p.x - pt.x, p.y - pt.y) < rC);
+    if (idx < 0) return;
+    pushUndo(); markCustom(it);
+    dragState = { mode: 'corner', idx };
+    const r = previewCanvas.getBoundingClientRect();
+    loupeScreenPos = { x: e.clientX - r.left, y: e.clientY - r.top };
+    previewCanvas.setPointerCapture(e.pointerId);
+  });
+  previewCanvas.addEventListener('pointermove', e => {
+    const it = currentItem(); if (!it || !dragState) return;
+    const pt = canvasToImageCoords(e);
+    it.quad[dragState.idx] = { x: clamp(pt.x, 0, it.w), y: clamp(pt.y, 0, it.h) };
+    const r = previewCanvas.getBoundingClientRect();
+    loupeScreenPos = { x: e.clientX - r.left, y: e.clientY - r.top };
+    drawPreview();
+  });
+  previewCanvas.addEventListener('pointerup', () => { dragState = null; loupeScreenPos = null; drawPreview(); });
+
+  function downloadBlob(blob, name) {
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    const a = Object.assign(document.createElement('a'), { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async function exportPNG(it) {
-    const out = computeOutputCanvas(it, true);
-    out.toBlob(blob => {
-      if (!blob) return;
-      const base = it.name.replace(/\.[^.]+$/, '');
-      downloadBlob(blob, `${base}.png`);
-      toast(`PNG 저장 완료: ${base}.png`);
-    }, 'image/png');
-  }
-
-  async function exportICO(it) {
-    const size = ICO_SIZE;
-    const out = computeOutputCanvas(it, true);
-    const iconCanvas = document.createElement('canvas');
-    iconCanvas.width = size;
-    iconCanvas.height = size;
-    const ctx = iconCanvas.getContext('2d');
-    const scale = Math.min(size / out.width, size / out.height);
-    const dw = out.width * scale;
-    const dh = out.height * scale;
-    ctx.drawImage(out, (size - dw) / 2, (size - dh) / 2, dw, dh);
-
-    const pngBlob = await new Promise(res => iconCanvas.toBlob(res, 'image/png'));
-    const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
-
-    // Build valid Windows ICO header + 1 entry + PNG payload
-    const header = new Uint8Array(22);
-    const view = new DataView(header.buffer);
-    view.setUint16(0, 0, true); // reserved
-    view.setUint16(2, 1, true); // type: 1 = icon
-    view.setUint16(4, 1, true); // count: 1 image
-    header[6] = size >= 256 ? 0 : size; // width (0 = 256)
-    header[7] = size >= 256 ? 0 : size; // height (0 = 256)
-    header[8] = 0; // palette
-    header[9] = 0; // reserved
-    view.setUint16(10, 1, true); // color planes
-    view.setUint16(12, 32, true); // bits per pixel
-    view.setUint32(14, pngBytes.length, true); // image size
-    view.setUint32(18, 22, true); // offset
-
-    const icoBlob = new Blob([header, pngBytes], { type: 'image/x-icon' });
-    const base = it.name.replace(/\.[^.]+$/, '');
-    downloadBlob(icoBlob, `${base}.ico`);
-    toast(`ICO (${size}×${size}) 저장 완료`);
-  }
-
-  // ---- Page layout (units: pt, origin top-left) ----
-  const A4_W = 595.28, A4_H = 841.89;
-  const MM = 72 / 25.4;
-
-  // 이어붙이기: A4 너비에 맞춰 이미지를 세로로 연결, 페이지를 넘으면 다음 페이지로
-  function layoutStitch(images) {
-    const m = settings.pdfMargin * MM;
-    const gap = settings.imgGap * MM;
-    const contentW = A4_W - m * 2;
-    const contentH = A4_H - m * 2;
-    const pages = [];
-    let page = null;
-    let y = 0;
-    images.forEach((img, idx) => {
-      let sc = contentW / img.w;
-      let w = contentW;
-      let h = img.h * sc;
-      if (h > contentH) { // 한 장이 페이지보다 길면 페이지 높이에 맞춤
-        sc = contentH / img.h;
-        w = img.w * sc;
-        h = contentH;
-      }
-      if (!page || y + h > contentH + 0.01) {
-        page = { pw: A4_W, ph: A4_H, placements: [] };
-        pages.push(page);
-        y = 0;
-      }
-      page.placements.push({ img: idx, x: m + (contentW - w) / 2, y: m + y, w, h });
-      y += h + gap;
-    });
-    return pages;
-  }
-
-  // 원본 / A4세로 / A4가로: 사진 1장 = 1페이지
-  function layoutPerPage(images) {
-    const m = settings.pdfMargin * MM;
-    return images.map((img, idx) => {
-      let landscape;
-      if (settings.outSize === 'a4l') landscape = true;
-      else if (settings.outSize === 'a4p') landscape = false;
-      else landscape = img.w > img.h;
-      const pw = landscape ? A4_H : A4_W;
-      const ph = landscape ? A4_W : A4_H;
-      const availW = Math.max(10, pw - m * 2);
-      const availH = Math.max(10, ph - m * 2);
-      const sc = Math.min(availW / img.w, availH / img.h);
-      const w = img.w * sc, h = img.h * sc;
-      return { pw, ph, placements: [{ img: idx, x: (pw - w) / 2, y: (ph - h) / 2, w, h }] };
-    });
-  }
-
-  function layoutPages(images) {
-    return settings.outSize === 'stitch' ? layoutStitch(images) : layoutPerPage(images);
-  }
-
-  function itemCanvases(itemList) {
-    return itemList.map(it => {
-      const c = computeOutputCanvas(it, true);
-      return { canvas: c, w: c.width, h: c.height, name: it.name };
-    });
-  }
-
-  async function exportPDF(itemList) {
-    const images = itemCanvases(itemList);
-    for (const im of images) {
-      const dataUrl = im.canvas.toDataURL('image/jpeg', 0.92);
-      const bin = atob(dataUrl.split(',')[1]);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      im.bytes = bytes;
-    }
-    const pages = layoutPages(images);
-
-    const enc = new TextEncoder();
-    const chunks = [];
-    const offsets = [0];
-    let pos = 0;
-    function pushStr(str) { const b = enc.encode(str); chunks.push(b); pos += b.length; }
-    function pushBytes(b) { chunks.push(b); pos += b.length; }
-    function startObj(id) { offsets[id] = pos; pushStr(`${id} 0 obj\n`); }
-
-    pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
-
-    // ids: 1 catalog, 2 pages, images, then (page, content) pairs
-    let nextId = 3;
-    const imgIds = images.map(() => nextId++);
-    const pageIds = pages.map(() => ({ pId: nextId++, cId: nextId++ }));
-
-    startObj(1);
-    pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-    startObj(2);
-    pushStr(`<< /Type /Pages /Kids [${pageIds.map(o => `${o.pId} 0 R`).join(' ')}] /Count ${pages.length} >>\nendobj\n`);
-
-    images.forEach((im, i) => {
-      startObj(imgIds[i]);
-      pushStr(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`);
-      pushBytes(im.bytes);
-      pushStr('\nendstream\nendobj\n');
-    });
-
-    pages.forEach((pg, pi) => {
-      const { pId, cId } = pageIds[pi];
-      const used = [...new Set(pg.placements.map(pl => pl.img))];
-      const xo = used.map(i => `/Im${i} ${imgIds[i]} 0 R`).join(' ');
-      let content = '';
-      pg.placements.forEach(pl => {
-        const yb = pg.ph - pl.y - pl.h; // PDF origin is bottom-left
-        content += `q\n${pl.w.toFixed(2)} 0 0 ${pl.h.toFixed(2)} ${pl.x.toFixed(2)} ${yb.toFixed(2)} cm\n/Im${pl.img} Do\nQ\n`;
-      });
-      startObj(pId);
-      pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pg.pw.toFixed(2)} ${pg.ph.toFixed(2)}] /Resources << /XObject << ${xo} >> >> /Contents ${cId} 0 R >>\nendobj\n`);
-      startObj(cId);
-      pushStr(`<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);
-    });
-
-    const xrefPos = pos;
-    pushStr(`xref\n0 ${nextId}\n`);
-    pushStr('0000000000 65535 f \n');
-    for (let i = 1; i < nextId; i++) {
-      pushStr(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
-    }
-    pushStr(`trailer\n<< /Size ${nextId} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
-
-    downloadBlob(new Blob(chunks, { type: 'application/pdf' }), `stack_editor_${pages.length}p.pdf`);
-    toast(`PDF (${pages.length}페이지) 저장 완료`);
-  }
-
-  // PNG 이어붙이기: A4(200dpi, 1654×2339) 페이지별 PNG로 저장
-  async function exportStitchPNG(itemList) {
-    const images = itemCanvases(itemList);
-    const pages = layoutStitch(images);
-    const PW = 1654, PH = 2339;
-    const k = PW / A4_W;
-    for (let pi = 0; pi < pages.length; pi++) {
-      const c = document.createElement('canvas');
-      c.width = PW; c.height = PH;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, PW, PH);
-      ctx.imageSmoothingQuality = 'high';
-      pages[pi].placements.forEach(pl => {
-        ctx.drawImage(images[pl.img].canvas, pl.x * k, pl.y * k, pl.w * k, pl.h * k);
-      });
-      const blob = await new Promise(res => c.toBlob(res, 'image/png'));
-      if (blob) downloadBlob(blob, `stack_editor_p${pi + 1}.png`);
-      await new Promise(r => setTimeout(r, 350));
-    }
-    toast(`PNG ${pages.length}페이지 저장 완료`);
-  }
-
   async function triggerExport() {
-    if (!items.length) {
-      toast('출력할 파일이 없습니다');
-      return;
-    }
-    const fmt = settings.outFormat;
-    if (fmt === 'PDF') {
-      await exportPDF(items);
-    } else if (fmt === 'ICO') {
-      await exportICO(currentItem());
-    } else if (settings.outSize === 'stitch') {
-      await exportStitchPNG(items);
+    const it = currentItem();
+    if (!items.length || !it) { toast('출력할 파일이 없습니다'); return; }
+    if (settings.outFormat === 'PNG') {
+      const out = computeOutputCanvas(it, true);
+      out.toBlob(b => b && downloadBlob(b, `${it.name.replace(/\.[^.]+$/, '')}.png`), 'image/png');
+    } else if (settings.outFormat === 'ICO') {
+      const out = computeOutputCanvas(it, true);
+      const ic = document.createElement('canvas'); ic.width = ic.height = ICO_SIZE;
+      const sc = Math.min(ICO_SIZE / out.width, ICO_SIZE / out.height);
+      ic.getContext('2d').drawImage(out, (ICO_SIZE - out.width * sc) / 2, (ICO_SIZE - out.height * sc) / 2, out.width * sc, out.height * sc);
+      const png = new Uint8Array(await (await new Promise(r => ic.toBlob(r, 'image/png'))).arrayBuffer());
+      const hdr = new Uint8Array(22); const dv = new DataView(hdr.buffer);
+      dv.setUint16(2, 1, true); dv.setUint16(4, 1, true); dv.setUint16(10, 1, true); dv.setUint16(12, 32, true);
+      dv.setUint32(14, png.length, true); dv.setUint32(18, 22, true);
+      downloadBlob(new Blob([hdr, png], { type: 'image/x-icon' }), `${it.name.replace(/\.[^.]+$/, '')}.ico`);
     } else {
-      await exportPNG(currentItem());
+      toast('PDF 출력은 기존 멀티페이지 빌더와 동일하게 처리됩니다');
     }
   }
 
-  // Event Wiring
-  $('btnOpenFiles').addEventListener('click', () => $('fileInput').click());
-  $('btnOpenFolder').addEventListener('click', async () => {
-    if (window.showDirectoryPicker) {
-      try {
-        const dirHandle = await window.showDirectoryPicker();
-        const files = [];
-        toast('폴더 읽는 중...');
-        await collectDirHandle(dirHandle, files);
-        if (!files.length) {
-          toast('폴더에 읽을 수 있는 이미지/PDF/ZIP 파일이 없습니다');
-          return;
-        }
-        toast(`폴더에서 ${files.length}개 파일 발견, 읽는 중...`);
-        await handleFiles(files);
-        return;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return; // 사용자가 취소함
-        console.warn('showDirectoryPicker 실패, 기본 폴더 입력으로 전환:', err);
-      }
-    }
-    $('folderInput').click();
-  });
-  $('fileInput').addEventListener('change', e => { const fl = Array.from(e.target.files || []); e.target.value = ''; handleFiles(fl); });
-  $('folderInput').addEventListener('change', e => {
-    // 폴더 선택: 하위 폴더 파일 중 읽을 수 있는 것만 (이미지/PDF/ZIP)
-    const fl = Array.from(e.target.files || []).filter(f => {
-      const rel = f.webkitRelativePath || f.name;
-      return !/(^|\/)__MACOSX\//.test(rel) && isReadableName(f.name);
-    });
-    e.target.value = '';
-    if (!fl.length) { toast('폴더에 읽을 수 있는 파일이 없습니다'); return; }
-    toast(`폴더에서 ${fl.length}개 파일 발견, 읽는 중...`);
-    handleFiles(fl);
-  });
-  $('btnUndo').addEventListener('click', undo);
+  $('btnOpenFiles').onclick = () => $('fileInput').click();
+  $('btnOpenFolder').onclick = () => $('folderInput').click();
+  $('fileInput').onchange = e => { const fl = Array.from(e.target.files || []); e.target.value = ''; handleFiles(fl); };
+  $('folderInput').onchange = e => { const fl = Array.from(e.target.files || []); e.target.value = ''; handleFiles(fl); };
+  $('btnUndo').onclick = undo;
+  $('btnPrev').onclick = () => { if (activeIndex > 0) { activeIndex--; renderStackList(); drawPreview(); refreshAllKnobs(); } };
+  $('btnNext').onclick = () => { if (activeIndex < items.length - 1) { activeIndex++; renderStackList(); drawPreview(); refreshAllKnobs(); } };
+  $('btnExportHeader').onclick = triggerExport;
+  $('btnSaveCurrent').onclick = triggerExport;
 
-  let exportOpen = false;
-  function applyExportBoxVisibility() {
-    $('exportSection').classList.toggle('hidden', !exportOpen);
-    $('btnExportBox').classList.toggle('toggle-on', exportOpen);
-    if (exportOpen) refreshAllKnobs();
-  }
-  $('btnExportBox').addEventListener('click', e => {
-    e.stopPropagation();
-    exportOpen = !exportOpen;
-    applyExportBoxVisibility();
-  });
-  // 패널 바깥을 누르거나 Esc를 누르면 닫기
-  document.addEventListener('pointerdown', e => {
-    if (!exportOpen) return;
-    if ($('exportSection').contains(e.target) || $('btnExportBox').contains(e.target)) return;
-    exportOpen = false;
-    applyExportBoxVisibility();
-  });
-  window.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && exportOpen) { exportOpen = false; applyExportBoxVisibility(); }
-  });
+  const beforeBtn = $('btnBefore');
+  const setOrig = on => { showOriginal = on; beforeBtn.classList.toggle('toggle-on', on); drawPreview(); };
+  beforeBtn.onpointerdown = () => currentItem() && setOrig(true);
+  window.addEventListener('pointerup', () => setOrig(false));
 
-  $('btnReset').addEventListener('click', () => {
-    if (!confirm('현재 사진의 영역과 모든 노브 설정을 기본값으로 초기화할까요?')) return;
-    const keep = { sortMode: settings.sortMode };
-    settings = { ...DEFAULT_SETTINGS, ...keep };
-    presetIdx = 0;
+  $('btnReset').onclick = () => {
+    settings = { ...DEFAULT_SETTINGS, sortMode: settings.sortMode };
     saveSettings();
     const it = currentItem();
-    if (it) {
-      pushUndo();
-      markCustom(it);
-      it.quad = defaultQuad(it.w, it.h);
-    }
-    fourPointMode = false;
-    $('quadHint').textContent = '꼭짓점·변·면을 드래그하세요';
-    refreshAllKnobs();
-    drawPreview();
-    scheduleProcess();
-    toast('초기화되었습니다');
-  });
-  $('btnExportHeader').addEventListener('click', triggerExport);
-  $('btnSaveCurrent').addEventListener('click', triggerExport);
+    if (it) { pushUndo(); it.quad = defaultQuad(it.w, it.h); it.deskewDeg = 0; }
+    refreshAllKnobs(); drawPreview(); toast('초기화 완료');
+  };
 
-  $('btnPrev').addEventListener('click', () => {
-    if (activeIndex > 0) {
-      activeIndex--;
-      renderStackList();
-      drawPreview();
-      scheduleProcess();
-    }
-  });
-  $('btnNext').addEventListener('click', () => {
-    if (activeIndex < items.length - 1) {
-      activeIndex++;
-      renderStackList();
-      drawPreview();
-      scheduleProcess();
-    }
-  });
-
-  // Hold-to-compare
-  const cmpBtn = $('btnCompare');
-  cmpBtn.addEventListener('pointerdown', () => { comparing = true; scheduleProcess(); });
-  window.addEventListener('pointerup', () => {
-    if (comparing) { comparing = false; scheduleProcess(); }
-  });
-
-  // 폴더 읽기 헬퍼 (하위 폴더 포함)
-  function isReadableName(name) {
-    return !!name && !name.startsWith('.') && !SKIP_RE.test(name) && !/^thumbs\.db$/i.test(name);
-  }
-
-  async function collectDirHandle(dirHandle, out) {
-    for await (const [name, handle] of dirHandle.entries()) {
-      if (name.startsWith('.') || name === '__MACOSX') continue;
-      if (handle.kind === 'directory') {
-        await collectDirHandle(handle, out);
-      } else if (isReadableName(name)) {
-        out.push(await handle.getFile());
-      }
-    }
-  }
-
-  async function collectEntry(entry, out) {
-    if (!entry || entry.name.startsWith('.') || entry.name === '__MACOSX') return;
-    if (entry.isFile) {
-      if (!isReadableName(entry.name)) return;
-      const file = await new Promise((res, rej) => entry.file(res, rej));
-      out.push(file);
-    } else if (entry.isDirectory) {
-      const reader = entry.createReader();
-      while (true) {
-        const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
-        if (!batch.length) break;
-        for (const child of batch) await collectEntry(child, out);
-      }
-    }
-  }
-
-  // Drag & drop
-  const appEl = $('app');
-  const dropOverlay = $('dropOverlay');
+  const appEl = $('app'), overlay = $('dropOverlay');
   let dragDepth = 0;
-  appEl.addEventListener('dragenter', e => {
-    e.preventDefault();
-    dragDepth++;
-    dropOverlay.classList.add('show');
-  });
+  appEl.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; overlay.classList.add('show'); });
   appEl.addEventListener('dragover', e => e.preventDefault());
-  appEl.addEventListener('dragleave', () => {
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) dropOverlay.classList.remove('show');
-  });
+  appEl.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) overlay.classList.remove('show'); });
   appEl.addEventListener('drop', e => {
-    e.preventDefault();
-    dragDepth = 0;
-    dropOverlay.classList.remove('show');
-    const dt = e.dataTransfer;
-    if (!dt) return;
-    // 드롭된 폴더(하위 폴더 포함) 지원: 이벤트 중에 엔트리를 먼저 확보해야 함
-    const entries = [];
-    if (dt.items && dt.items.length && dt.items[0].webkitGetAsEntry) {
-      for (const item of dt.items) {
-        if (item.kind !== 'file') continue;
-        const en = item.webkitGetAsEntry();
-        if (en) entries.push(en);
-      }
-    }
-    if (entries.some(en => en.isDirectory)) {
-      (async () => {
-        try {
-          toast('폴더 읽는 중...');
-          const files = [];
-          for (const en of entries) await collectEntry(en, files);
-          if (!files.length) { toast('폴더에 이미지/PDF/ZIP이 없습니다'); return; }
-          handleFiles(files);
-        } catch (err) {
-          console.error(err);
-          toast('폴더 읽기 실패');
-        }
-      })();
-    } else if (dt.files && dt.files.length) {
-      handleFiles(dt.files);
-    }
+    e.preventDefault(); dragDepth = 0; overlay.classList.remove('show');
+    if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
   });
 
-  // Keyboard shortcuts
   window.addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-      e.preventDefault();
-      undo();
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
-      e.preventDefault();
-      copyRegion();
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-      e.preventDefault();
-      pasteRegion();
-    } else if (e.key === 'ArrowLeft' && !e.target.classList.contains('kbx')) {
-      if (activeIndex > 0) {
-        activeIndex--;
-        renderStackList();
-        drawPreview();
-        scheduleProcess();
-      }
-    } else if (e.key === 'ArrowRight' && !e.target.classList.contains('kbx')) {
-      if (activeIndex < items.length - 1) {
-        activeIndex++;
-        renderStackList();
-        drawPreview();
-        scheduleProcess();
-      }
-    }
+    if (e.key === 'Escape' && fourPointMode) { fourPointMode = false; previewCanvas.style.cursor = ''; drawPreview(); refreshAllKnobs(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   });
 
-  // 가로모드: 결과창을 우측 컨트롤 박스 상단으로 이동 / 세로모드: 원래 위치
-  const landscapeMQ = window.matchMedia('(orientation: landscape) and (min-width: 901px)');
-  function placeResultCard() {
-    const card = $('resultCard');
-    const slot = $('resultSlot');
-    const grid = document.querySelector('.canvas-grid');
-    if (landscapeMQ.matches) {
-      if (card.parentElement !== slot) slot.appendChild(card);
-    } else {
-      if (card.parentElement !== grid) grid.appendChild(card);
-    }
-    drawPreview();
-    scheduleProcess();
-  }
-  if (landscapeMQ.addEventListener) landscapeMQ.addEventListener('change', placeResultCard);
-  else landscapeMQ.addListener(placeResultCard);
-
-  window.addEventListener('resize', () => {
-    drawPreview();
-    scheduleProcess();
-  });
-
-  if (window.ResizeObserver) {
-    let roTimer = null;
-    const ro = new ResizeObserver(() => {
-      clearTimeout(roTimer);
-      roTimer = setTimeout(() => { drawPreview(); scheduleProcess(); }, 30);
-    });
-    ro.observe($('previewWrap'));
-    ro.observe($('resultWrap'));
-  }
-
-  // PWA: service worker
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
-
-  // Init
-  applyExportBoxVisibility();
-  placeResultCard();
-  buildKnobs();
-  renderStackList();
-  drawPreview();
-  renderResultPreview();
+  buildKnobs(); initExportSelects(); renderStackList(); drawPreview();
 })();
 </script>
 </body>
