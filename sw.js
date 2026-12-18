@@ -1,5 +1,5 @@
 /* stack editor service worker — cache-first app shell, fully offline */
-const CACHE = 'stack-editor-v1';
+const CACHE = 'stack-editor-v2';
 const ASSETS = [
   './',
   './index.html',

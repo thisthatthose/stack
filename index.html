@@ -233,22 +233,24 @@
     min-width: 0;
   }
 
+  /* 정렬 노브: 우측 컨트롤 노브와 동일한 크기·비율, 목록 높이에 맞춰 세로 중앙 */
+  .stack-strip-tools {
+    --knob-size: clamp(32px, 3.4vw, 40px);
+    align-self: stretch;
+  }
+
   .stack-strip-tools .kbx {
-    width: 68px;
-    height: 46px;
-    aspect-ratio: auto;
-    padding: 3px 4px;
+    width: 72px;
+    height: auto;
+    align-self: center;
+    padding: 8px 3px 7px;
+    justify-content: center;
     flex: 0 0 auto;
   }
 
-  .stack-strip-tools .dial {
-    width: 22px;
-    height: 22px;
-  }
-
-  .stack-strip-tools .dial-needle::before {
-    top: 3px;
-    height: 6px;
+  .stack-strip-tools .knob-label,
+  .stack-strip-tools .knob-value {
+    font-size: 10px;
   }
 
   .stack-list {
@@ -781,9 +783,9 @@
     <div class="hdr-actions">
       <input type="file" id="fileInput" multiple hidden accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg,.ico,.avif,.tiff,.tif,.heic,.heif,.pdf,application/pdf">
       <input type="file" id="folderInput" webkitdirectory directory multiple hidden accept="image/*,.pdf">
-      <button id="btnOpenFiles" title="이미지 또는 PDF 파일 열기">파일 열기</button>
-      <button id="btnOpenFolder" title="폴더 내 이미지/PDF 일괄 열기">폴더 열기</button>
-      <button id="btnUndo" title="실행 취소 (Ctrl+Z)">↶ 되돌리기</button>
+      <button id="btnOpenFiles" title="이미지 또는 PDF 파일 열기">파일</button>
+      <button id="btnOpenFolder" title="폴더 내 이미지/PDF 일괄 열기">폴더</button>
+      <button id="btnUndo" title="실행 취소 (Ctrl+Z)">취소</button>
       <button id="btnExportHeader" class="primary" title="선택된 형식으로 출력 (PNG / PDF / ICO)">출력</button>
     </div>
   </header>
